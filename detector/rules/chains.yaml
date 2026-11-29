@@ -1,5 +1,6 @@
 # Attack-chain rules: ordered steps by the SAME principal inside the window (event time).
 # Event names / parameter paths are verified against real CloudTrail events in Phase 2 (A3).
+# `mitre`: MITRE ATT&CK (Enterprise) techniques the whole chain represents (our judgement, not MITRE's).
 chains:
   - id: C1
     title: "Privilege escalation: new admin user with access key"
@@ -11,6 +12,16 @@ chains:
         conditions:
           - params_suffix: AdministratorAccess
       - event_names: [CreateAccessKey]
+    mitre:
+      - id: T1136.003
+        name: "Create Account: Cloud Account"
+        tactics: [Persistence]
+      - id: T1098.003
+        name: "Account Manipulation: Additional Cloud Roles"
+        tactics: [Persistence, Privilege Escalation]
+      - id: T1098.001
+        name: "Account Manipulation: Additional Cloud Credentials"
+        tactics: [Persistence, Privilege Escalation]
 
   - id: C2
     title: "Defense evasion: access key created, then logging disabled"
@@ -19,6 +30,13 @@ chains:
     steps:
       - event_names: [CreateAccessKey]
       - event_names: [StopLogging, DeleteTrail]
+    mitre:
+      - id: T1098.001
+        name: "Account Manipulation: Additional Cloud Credentials"
+        tactics: [Persistence, Privilege Escalation]
+      - id: T1562.008
+        name: "Impair Defenses: Disable or Modify Cloud Logs"
+        tactics: [Defense Evasion]
 
   - id: C3
     title: "Exposure: security group opened to the internet, then instance launched"
@@ -29,3 +47,10 @@ chains:
         conditions:
           - params_contain_any: ["0.0.0.0/0", "::/0"]
       - event_names: [RunInstances]
+    mitre:
+      - id: T1562.007
+        name: "Impair Defenses: Disable or Modify Cloud Firewall"
+        tactics: [Defense Evasion]
+      - id: T1578.002
+        name: "Modify Cloud Compute Infrastructure: Create Cloud Instance"
+        tactics: [Defense Evasion]

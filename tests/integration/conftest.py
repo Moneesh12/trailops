@@ -13,7 +13,15 @@ from psycopg import sql
 from app.config import Settings, get_settings
 from app.db.migrate import migrate
 
-APP_TEST_PASSWORD = "app-role-test-password"  # test-only value, role exists only in the local container
+# Roles are cluster-wide: setting a different password here would break a running dev stack that shares this
+# Postgres. Reuse the configured APP_DB_PASSWORD when there is one; CI (no .env) falls back to a test value.
+APP_TEST_PASSWORD = "app-role-test-password"
+
+
+def app_role_password(settings: Settings) -> str:
+    return settings.app_db_password or APP_TEST_PASSWORD
+
+
 TEMPLATE_DB = "trailops_test_template"
 
 
@@ -51,7 +59,7 @@ def template_db(pg_settings: Settings) -> str:
     with psycopg.connect(admin, autocommit=True) as conn:
         conn.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(TEMPLATE_DB)))
         conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(TEMPLATE_DB)))
-    migrate(_dsn(pg_settings, TEMPLATE_DB), app_role_password=APP_TEST_PASSWORD)
+    migrate(_dsn(pg_settings, TEMPLATE_DB), app_role_password=app_role_password(pg_settings))
     return TEMPLATE_DB
 
 
@@ -69,7 +77,7 @@ def db(pg_settings: Settings, template_db: str) -> Iterator[TestDb]:
     yield TestDb(
         name=name,
         owner_dsn=_dsn(pg_settings, name),
-        app_dsn=_dsn(pg_settings, name, "trailops_app", APP_TEST_PASSWORD),
+        app_dsn=_dsn(pg_settings, name, "trailops_app", app_role_password(pg_settings)),
     )
     with psycopg.connect(admin, autocommit=True) as conn:
         conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))

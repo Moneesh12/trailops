@@ -164,6 +164,14 @@ def test_incident_detail_explains_arrival_order(client, auth, make_incident):
     assert completing["event_name"] == "CreateUser"
 
 
+def test_incident_detail_includes_attack_techniques(client, auth, make_incident):
+    ids = make_incident()
+    detail = client.get(f"/api/incidents/{ids['C1']}", headers=auth("analyst1")).json()
+    assert [t["id"] for t in detail["mitre"]] == ["T1136.003", "T1098.003", "T1098.001"]
+    assert detail["mitre"][0]["url"] == "https://attack.mitre.org/techniques/T1136/003/"
+    assert detail["mitre"][0]["tactics"] == ["Persistence"]
+
+
 def test_incident_detail_has_events_notes_problem(client, auth, make_incident):
     ids = make_incident()
     h = auth("analyst1")

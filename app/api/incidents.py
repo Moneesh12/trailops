@@ -11,6 +11,7 @@ from app.api.errors import ApiError, not_found
 from app.api.schemas import AssignBody, IncidentStatus, LinkProblemBody, NoteBody, Severity, StatusBody
 from app.db.audit import append_audit
 from app.workflows import InvalidTransitionError, check_transition
+from detector.coverage import techniques_for
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
@@ -78,7 +79,8 @@ def get_incident(incident_id: int, request: Request, _: CurrentUser = Depends(cu
             problem = conn.execute(
                 "SELECT id, title, status FROM problems WHERE id = %s", (incident["problem_id"],)
             ).fetchone()
-    return {**incident, "events": events, "notes": notes, "problem": problem}
+    mitre = techniques_for(incident["rule_id"])
+    return {**incident, "events": events, "notes": notes, "problem": problem, "mitre": mitre}
 
 
 @router.post("/{incident_id}/status")

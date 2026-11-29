@@ -1,5 +1,7 @@
 # Single-event detection rules. Event names / parameter paths are verified against
 # real CloudTrail events in Phase 2 (A3).
+# `mitre`: MITRE ATT&CK (Enterprise) techniques this rule gives evidence of. The mapping is our own judgement,
+# not an official MITRE mapping; `tasks.py coverage` turns it into docs/detection-coverage.md.
 rules:
   - id: R1
     title: Root account console login
@@ -7,21 +9,37 @@ rules:
     event_names: [ConsoleLogin]
     conditions:
       - field_equals: {field: principal_type, value: Root}
+    mitre:
+      - id: T1078.004
+        name: "Valid Accounts: Cloud Accounts"
+        tactics: [Initial Access, Persistence, Privilege Escalation, Defense Evasion]
 
   - id: R2
     title: CloudTrail logging disabled
     severity: critical
     event_names: [StopLogging, DeleteTrail]
+    mitre:
+      - id: T1562.008
+        name: "Impair Defenses: Disable or Modify Cloud Logs"
+        tactics: [Defense Evasion]
 
   - id: R3
     title: S3 bucket exposure changed
     severity: high
     event_names: [PutBucketPolicy, PutBucketAcl, DeleteBucketPublicAccessBlock]
+    mitre:
+      - id: T1530
+        name: Data from Cloud Storage
+        tactics: [Collection]
 
   - id: R4
     title: New IAM access key created
     severity: medium
     event_names: [CreateAccessKey]
+    mitre:
+      - id: T1098.001
+        name: "Account Manipulation: Additional Cloud Credentials"
+        tactics: [Persistence, Privilege Escalation]
 
   - id: R5
     title: Security group opened to the internet
@@ -29,3 +47,7 @@ rules:
     event_names: [AuthorizeSecurityGroupIngress]
     conditions:
       - params_contain_any: ["0.0.0.0/0", "::/0"]
+    mitre:
+      - id: T1562.007
+        name: "Impair Defenses: Disable or Modify Cloud Firewall"
+        tactics: [Defense Evasion]

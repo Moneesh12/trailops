@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { api } from "../api";
 import { EventTimeline } from "../EventTimeline";
-import { ErrorBanner, Field, Loading, SeverityBadge, StatusBadge, formatTime } from "../components";
+import { ErrorBanner, Field, Loading, SeverityBadge, StatusBadge, TechniqueList, formatTime } from "../components";
 import { errorMessage, useLoad } from "../hooks";
 import type { IncidentStatus } from "../types";
 
@@ -75,6 +75,10 @@ export default function IncidentDetailPage() {
         </dd>
         <dt>Assignee</dt>
         <dd>{inc.assignee ?? "unassigned"}</dd>
+        <dt>MITRE ATT&amp;CK</dt>
+        <dd>
+          <TechniqueList techniques={inc.mitre ?? []} />
+        </dd>
         <dt>Problem</dt>
         <dd>
           {inc.problem ? <Link to={`/problems/${inc.problem.id}`}>#{inc.problem.id} {inc.problem.title}</Link> : "none"}

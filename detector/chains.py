@@ -15,7 +15,15 @@ import yaml
 
 from detector.models import Event, IncidentMessage, format_time
 from detector.ports import ChainStore
-from detector.rules import RULES_DIR, Condition, RuleConfigError, check_severity, parse_condition
+from detector.rules import (
+    RULES_DIR,
+    Condition,
+    RuleConfigError,
+    Technique,
+    check_severity,
+    parse_condition,
+    parse_mitre,
+)
 
 log = logging.getLogger("trailops.chains")
 
@@ -46,6 +54,7 @@ class ChainRule:
     severity: str
     window: timedelta
     steps: tuple[Step, ...]
+    mitre: tuple[Technique, ...] = ()
 
     def relevant(self, event: Event) -> bool:
         """True if the event could be any step of this chain."""
@@ -72,6 +81,7 @@ def load_chains(path: Path | None = None) -> list[ChainRule]:
                     severity=check_severity(raw["severity"], raw["id"]),
                     window=timedelta(minutes=float(raw["window_minutes"])),
                     steps=steps,
+                    mitre=parse_mitre(raw.get("mitre"), raw["id"]),
                 )
             )
         except KeyError as exc:

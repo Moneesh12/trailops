@@ -3,7 +3,8 @@
 
 Usage: python tasks.py <command> [args]
 Commands: setup, up, down, migrate, seed, replay <file>, explain <file> [--json] [--verbose],
-          test [--integration|--moto|--all], test-web, e2e, lint, scan, demo-local, package-lambda
+          coverage [--check], test [--integration|--moto|--all], test-web, e2e, postman, lint, scan,
+          demo-local, package-lambda
 """
 
 from __future__ import annotations
@@ -164,6 +165,11 @@ def cmd_explain(args: argparse.Namespace) -> None:
     run([py(), "-m", "detector.explain", args.file, *extra], env=app_env())
 
 
+def cmd_coverage(args: argparse.Namespace) -> None:
+    """Generate (or with --check, verify) docs/detection-coverage.md from the rule YAML."""
+    run([py(), "-m", "detector.coverage", *(["--check"] if args.check else [])], env=app_env())
+
+
 def cmd_test(args: argparse.Namespace) -> None:
     cmd = [py(), "-m", "pytest"]
     if args.integration:
@@ -281,6 +287,9 @@ def main() -> None:
     p_explain.add_argument("--json", action="store_true")
     p_explain.add_argument("--verbose", action="store_true")
     p_explain.set_defaults(func=cmd_explain)
+    p_coverage = sub.add_parser("coverage")
+    p_coverage.add_argument("--check", action="store_true")
+    p_coverage.set_defaults(func=cmd_coverage)
     p_test = sub.add_parser("test")
     p_test.add_argument("--integration", action="store_true")
     p_test.add_argument("--moto", action="store_true")

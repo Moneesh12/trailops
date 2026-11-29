@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -77,6 +78,42 @@ def parse_condition(raw: dict[str, Any]) -> Condition:
     raise RuleConfigError(f"unknown condition: {raw}")
 
 
+TACTICS = frozenset({
+    "Reconnaissance", "Resource Development", "Initial Access", "Execution", "Persistence",
+    "Privilege Escalation", "Defense Evasion", "Credential Access", "Discovery", "Lateral Movement",
+    "Collection", "Command and Control", "Exfiltration", "Impact",
+})  # fmt: skip
+_TECHNIQUE_ID = re.compile(r"^T\d{4}(\.\d{3})?$")
+
+
+@dataclass(frozen=True)
+class Technique:
+    """A MITRE ATT&CK (Enterprise) technique or sub-technique a rule maps to (our judgement, not MITRE's)."""
+
+    id: str
+    name: str
+    tactics: tuple[str, ...]
+
+    @property
+    def url(self) -> str:
+        return "https://attack.mitre.org/techniques/" + self.id.replace(".", "/") + "/"
+
+
+def parse_mitre(raw: Any, rule_id: Any) -> tuple[Technique, ...]:
+    """Validate a rule's required ``mitre`` list."""
+    if not isinstance(raw, list) or not raw:
+        raise RuleConfigError(f"rule {rule_id} needs a non-empty 'mitre' list")
+    out = []
+    for item in raw:
+        if not isinstance(item, dict) or not _TECHNIQUE_ID.match(str(item.get("id", ""))):
+            raise RuleConfigError(f"rule {rule_id}: bad ATT&CK technique id in {item!r}")
+        tactics = tuple(item.get("tactics") or ())
+        if not item.get("name") or not tactics or not set(tactics) <= TACTICS:
+            raise RuleConfigError(f"rule {rule_id}: technique {item['id']} needs a name and valid tactics")
+        out.append(Technique(str(item["id"]), str(item["name"]), tactics))
+    return tuple(out)
+
+
 def check_severity(severity: Any, rule_id: Any) -> str:
     if severity not in SEVERITIES:
         raise RuleConfigError(f"bad severity {severity!r} in rule {rule_id}")
@@ -90,6 +127,7 @@ class SingleRule:
     severity: str
     event_names: tuple[str, ...]
     conditions: tuple[Condition, ...] = field(default_factory=tuple)
+    mitre: tuple[Technique, ...] = field(default_factory=tuple)
 
     def matches(self, event: Event) -> bool:
         return event.event_name in self.event_names and all(c.matches(event) for c in self.conditions)
@@ -113,6 +151,7 @@ def load_single_rules(path: Path | None = None) -> list[SingleRule]:
                     severity=check_severity(raw["severity"], raw.get("id")),
                     event_names=tuple(raw["event_names"]),
                     conditions=tuple(parse_condition(c) for c in raw.get("conditions", [])),
+                    mitre=parse_mitre(raw.get("mitre"), raw.get("id")),
                 )
             )
         except KeyError as exc:

@@ -1,0 +1,44 @@
+# Known gaps: cloud (IaaS) ATT&CK techniques relevant to an AWS account that TrailOps does NOT detect today.
+# Hand-curated and deliberately incomplete; listed so the coverage document is honest about what is missing.
+# `why` says what it would take. Used by `tasks.py coverage` (docs/detection-coverage.md).
+gaps:
+  - id: T1580
+    name: Cloud Infrastructure Discovery
+    tactics: [Discovery]
+    why: Needs volume/rate baselines over read-only Describe*/List* calls; first-seen baselines are a non-goal.
+  - id: T1526
+    name: Cloud Service Discovery
+    tactics: [Discovery]
+    why: Same as above - noisy read-only calls need baselining.
+  - id: T1552.005
+    name: "Unsecured Credentials: Cloud Instance Metadata API"
+    tactics: [Credential Access]
+    why: Metadata access happens on the instance and is not in CloudTrail; would need GuardDuty or host telemetry.
+  - id: T1537
+    name: Transfer Data to Cloud Account
+    tactics: [Exfiltration]
+    why: Would need rules for cross-account snapshot/AMI sharing (ModifySnapshotAttribute, ModifyImageAttribute).
+  - id: T1578.001
+    name: "Modify Cloud Compute Infrastructure: Create Snapshot"
+    tactics: [Defense Evasion]
+    why: CreateSnapshot is common in normal operations; needs context (who, which volume) to avoid noise.
+  - id: T1098.003
+    name: "Account Manipulation: Additional Cloud Roles (outside C1)"
+    tactics: [Persistence, Privilege Escalation]
+    why: Only detected as part of chain C1; a standalone admin policy attachment rule (AttachUserPolicy/AttachRolePolicy/PutUserPolicy) is not implemented.
+  - id: T1531
+    name: Account Access Removal
+    tactics: [Impact]
+    why: No rules for DeleteLoginProfile / DeleteAccessKey / UpdateLoginProfile by unexpected principals.
+  - id: T1485
+    name: Data Destruction
+    tactics: [Impact]
+    why: No rules for mass DeleteObject/DeleteBucket; S3 data events are usually not in a management-event trail.
+  - id: T1496
+    name: Resource Hijacking
+    tactics: [Impact]
+    why: Unusual RunInstances volume or GPU instance types would need baselines; only covered indirectly by C3.
+  - id: T1556.006
+    name: "Modify Authentication Process: Multi-Factor Authentication"
+    tactics: [Credential Access, Defense Evasion, Persistence]
+    why: No rule for DeactivateMFADevice / DeleteVirtualMFADevice yet (straightforward single-event rule to add next).

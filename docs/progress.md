@@ -34,6 +34,7 @@ Measured: 190 Python tests pass (90 % line coverage of `detector` + `app`), 26 V
 - [x] Part 8 - AWS adapters (code only)
 - [x] Part 9 - CI and docs (README run steps verified from a clean clone)
 - [x] Part 10 - Explainable detections (extension)
+- [x] Part 11 - MITRE ATT&CK mapping and coverage (extension)
 
 ## Log
 
@@ -87,3 +88,11 @@ Arrival order is recorded by the detector and carried as optional `arrival_rank`
 viewed by event time or arrival and explains out-of-order delivery. Tests: 212 Python (new unit, integration and moto cases), 31 Vitest, Playwright journey passes.
 Checked live: replayed `scenario_c3_open_sg_then_instance.json`, incident screen showed "Delivered out of order ... AuthorizeSecurityGroupIngress happened 1st but arrived 2nd".
 Note: incidents in an existing local DB created before this part show no arrival data (dedupe prevents re-inserting them); `docker compose down -v` then `tasks.py demo-local` gives a fresh demo.
+
+### Part 11 - done (extension, 2026-11-29)
+Required `mitre` list on every rule/chain (validated: technique id format, name, known tactics). `tasks.py coverage` generates
+`docs/detection-coverage.md` (by tactic, by technique, by rule incl. which fixture triggers it, known gaps from `detector/rules/coverage_gaps.yaml`);
+a unit test fails if it drifts. Incident detail API/screen shows techniques linking to attack.mitre.org. 228 Python tests, 33 Vitest pass.
+Mappings are my judgement (labelled in the YAML and the document) - worth a human review.
+Also fixed a test-isolation bug: integration tests set the cluster-wide `trailops_app` password to a test value, which broke a running dev stack
+sharing the same Postgres (login 500). Tests now reuse `APP_DB_PASSWORD` when it is configured.

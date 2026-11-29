@@ -58,6 +58,15 @@ export interface IncidentDetail extends Incident {
   problem: { id: number; title: string; status: ProblemStatus } | null;
   /** The event whose arrival created this incident; null if not recorded. */
   completed_by_event_id: string | null;
+  /** MITRE ATT&CK techniques mapped to this incident's rule (our mapping). */
+  mitre: Technique[];
+}
+
+export interface Technique {
+  id: string;
+  name: string;
+  tactics: string[];
+  url: string;
 }
 
 export interface Problem {

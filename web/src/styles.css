@@ -82,3 +82,6 @@ th { background: #eef1f6; font-size: 0.8rem; text-transform: uppercase; letter-s
 .segmented button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
 .explain { background: #eef4ff; border: 1px solid #c7d7fe; padding: 0.5rem 0.75rem; border-radius: 6px; margin: 0 0 0.75rem; }
 .explain.warn { background: #fffaeb; border-color: #fedf89; }
+
+.techniques { list-style: none; margin: 0; padding: 0; }
+.techniques li { margin: 0 0 0.15rem; }

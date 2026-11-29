@@ -308,6 +308,14 @@ Tick each box in `docs/progress.md` when its exit check passes.
   late arrivals. `--json` for machine output. Migration `002` stores `arrival_rank` and `completed_by_event_id`;
   the incident detail screen shows the timeline by event time or by arrival and explains out-of-order delivery.
   *Exit:* tests at every layer; `explain` on `scenario_attack.json` shows C1 completed by the late `CreateUser`.
+- [x] **Part 11 — MITRE ATT&CK mapping and coverage.** Every rule and chain in the YAML carries a required
+  `mitre` list (technique id, name, tactics; validated on load). `tasks.py coverage` generates
+  `docs/detection-coverage.md` from the YAML: technique → tactics → rules, which fixture triggers each rule
+  (computed by running the detector over `tests/fixtures/`), and a curated **known gaps** list
+  (`detector/rules/coverage_gaps.yaml`) of relevant cloud techniques we do *not* detect. A test fails if the
+  committed document is out of date. The incident detail API/screen shows the incident's techniques linking to
+  attack.mitre.org. Mappings are our judgement and are labelled as such; no detection-rate claims.
+  *Exit:* tests pass; coverage doc generated and checked for drift.
 
 If time runs short, cut in this order: Problems screen polish → C3 → Postman → Vitest breadth.
 Never cut: dedupe, out-of-order chains, four-eyes, audit-in-transaction, remediation allow-list, E2E.

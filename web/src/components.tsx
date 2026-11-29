@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import type { Technique } from "./types";
+
 export function formatTime(value: string | null | undefined): string {
   if (!value) return "—";
   const d = new Date(value);
@@ -61,5 +63,22 @@ export function Field({ label, children }: { label: string; children: ReactNode 
       <span>{label}</span>
       {children}
     </label>
+  );
+}
+
+/** ATT&CK technique links (opens attack.mitre.org in a new tab). */
+export function TechniqueList({ techniques }: { techniques: Technique[] }) {
+  if (techniques.length === 0) return <span className="muted">none mapped</span>;
+  return (
+    <ul className="techniques" aria-label="MITRE ATT&CK techniques">
+      {techniques.map((t) => (
+        <li key={t.id}>
+          <a href={t.url} target="_blank" rel="noopener noreferrer" title={t.tactics.join(", ")}>
+            <span className="mono">{t.id}</span> {t.name}
+          </a>{" "}
+          <span className="muted small">({t.tactics.join(", ")})</span>
+        </li>
+      ))}
+    </ul>
   );
 }
