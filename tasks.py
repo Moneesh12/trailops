@@ -9,6 +9,7 @@ Commands: setup, up, down, migrate, seed, replay <file>, test [--integration|--m
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import secrets
 import shutil
@@ -25,6 +26,7 @@ IS_WIN = os.name == "nt"
 VENV = ROOT / ".venv"
 VENV_PY = VENV / ("Scripts/python.exe" if IS_WIN else "bin/python")
 NPM = "npm.cmd" if IS_WIN else "npm"
+NPX = "npx.cmd" if IS_WIN else "npx"
 API_URL = "http://127.0.0.1:8000"
 
 
@@ -177,9 +179,44 @@ def cmd_test_web(_: argparse.Namespace) -> None:
 
 
 def cmd_e2e(_: argparse.Namespace) -> None:
-    """Playwright journey against a running stack (starts it if needed)."""
+    """Playwright journey: start the stack, replay the attack fixture, drive the browser."""
     cmd_up(argparse.Namespace())
+    run([py(), "-m", "detector.replay", "tests/fixtures/scenario_attack.json"], env=app_env())
+    run([NPX, "playwright", "install", "chromium"], cwd=WEB)
     run([NPM, "run", "e2e"], cwd=WEB, env={**load_env(), "E2E_BASE_URL": "http://127.0.0.1:5173"})
+
+
+def cmd_postman(_: argparse.Namespace) -> None:
+    """Run the Postman collection with newman against a running stack (starts it, replays the fixture)."""
+    cmd_up(argparse.Namespace())
+    run([py(), "-m", "detector.replay", "tests/fixtures/scenario_attack.json"], env=app_env())
+    env = load_env()
+    env_doc = json.loads((ROOT / "postman/trailops.postman_environment.json").read_text(encoding="utf-8"))
+    secrets_map = {
+        "analyst_password": env["SEED_ANALYST1_PASSWORD"],
+        "manager_password": env["SEED_MANAGER1_PASSWORD"],
+    }
+    for item in env_doc["values"]:
+        if item["key"] in secrets_map:
+            item["value"] = secrets_map[item["key"]]
+    tmp_dir = ROOT / "var"
+    tmp_dir.mkdir(exist_ok=True)
+    tmp_env = tmp_dir / "postman_env.local.json"  # var/ is git-ignored
+    tmp_env.write_text(json.dumps(env_doc), encoding="utf-8")
+    try:
+        run(
+            [
+                NPX,
+                "newman",
+                "run",
+                str(ROOT / "postman/trailops.postman_collection.json"),
+                "-e",
+                str(tmp_env),
+            ],
+            cwd=WEB,
+        )
+    finally:
+        tmp_env.unlink(missing_ok=True)
 
 
 def cmd_lint(_: argparse.Namespace) -> None:
@@ -217,6 +254,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     for name, fn in [
         ("setup", cmd_setup),
+        ("postman", cmd_postman),
         ("up", cmd_up),
         ("down", cmd_down),
         ("migrate", cmd_migrate),

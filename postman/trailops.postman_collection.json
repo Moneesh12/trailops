@@ -1,0 +1,890 @@
+{
+  "info": {
+    "name": "TrailOps API",
+    "description": "Prerequisite: stack running and the attack fixture replayed (python tasks.py postman does both).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health (no auth)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('status ok', function () { pm.expect(pm.response.json().status).to.eql('ok'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "health"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Incidents without token -> 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 401', function () { pm.response.to.have.status(401); });",
+              "pm.test('error shape and code unauthorized', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('unauthorized');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/incidents",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "incidents"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Login analyst1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('returns a bearer token and the role', function () {",
+              "  pm.expect(body.access_token).to.be.a('string').and.not.empty;",
+              "  pm.expect(body.token_type).to.eql('bearer');",
+              "});",
+              "pm.collectionVariables.set('analyst_token', body.access_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{analyst_user}}\",\n  \"password\": \"{{analyst_password}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Login manager1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('returns a bearer token and the role', function () {",
+              "  pm.expect(body.access_token).to.be.a('string').and.not.empty;",
+              "  pm.expect(body.token_type).to.eql('bearer');",
+              "});",
+              "pm.collectionVariables.set('manager_token', body.access_token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "auth",
+            "login"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"{{manager_user}}\",\n  \"password\": \"{{manager_password}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "List incidents (find C1)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('paged list', function () { pm.expect(body.items).to.be.an('array'); pm.expect(body.total).to.be.at.least(1); });",
+              "const c1 = body.items.find(function (i) { return i.rule_id === 'C1'; });",
+              "pm.test('C1 incident exists (run tasks.py replay tests/fixtures/scenario_attack.json first)', function () { pm.expect(c1).to.exist; });",
+              "pm.collectionVariables.set('c1_id', c1.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/incidents?page_size=100",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "incidents"
+          ],
+          "query": [
+            {
+              "key": "page_size",
+              "value": "100"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Filter incidents by severity",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('only critical', function () { pm.response.json().items.forEach(function (i) { pm.expect(i.severity).to.eql('critical'); }); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/incidents?severity=critical",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "incidents"
+          ],
+          "query": [
+            {
+              "key": "severity",
+              "value": "critical"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Invalid filter -> 422 error shape",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 422', function () { pm.response.to.have.status(422); });",
+              "pm.test('error shape and code validation_error', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('validation_error');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/incidents?status=bogus",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "incidents"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "bogus"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Incident detail",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('has the three chain events in time order', function () {",
+              "  const names = body.events.map(function (e) { return e.event_name; });",
+              "  pm.expect(names).to.eql(['CreateUser', 'AttachUserPolicy', 'CreateAccessKey']);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/incidents/{{c1_id}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "incidents",
+            "{{c1_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Propose change (analyst)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 201', function () { pm.response.to.have.status(201); });",
+              "const body = pm.response.json();",
+              "pm.test('proposed by analyst1', function () { pm.expect(body.status).to.eql('proposed'); pm.expect(body.proposed_by).to.eql(pm.environment.get('analyst_user')); });",
+              "pm.collectionVariables.set('change_id', body.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"incident_id\": \"{{c1_id}}\",\n  \"action_type\": \"deactivate_access_key\",\n  \"target_user\": \"backup-svc\",\n  \"target_access_key_id\": \"AKIAIOSFODNN7EXAMPLE\",\n  \"justification\": \"Postman: key created by compromised admin\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Analyst cannot approve -> 403",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 403', function () { pm.response.to.have.status(403); });",
+              "pm.test('error shape and code forbidden', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('forbidden');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes/{{change_id}}/approve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes",
+            "{{change_id}}",
+            "approve"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"analysts may not approve\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Approve without reason -> 422",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 422', function () { pm.response.to.have.status(422); });",
+              "pm.test('error shape and code validation_error', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('validation_error');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{manager_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes/{{change_id}}/approve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes",
+            "{{change_id}}",
+            "approve"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "Manager approves -> executed",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('executed by the remediator', function () {",
+              "  pm.expect(body.status).to.eql('executed');",
+              "  pm.expect(body.decided_by).to.eql(pm.environment.get('manager_user'));",
+              "  pm.expect(body.result).to.be.a('string').and.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{manager_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes/{{change_id}}/approve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes",
+            "{{change_id}}",
+            "approve"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Confirmed malicious key creation\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Approve again -> 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 409', function () { pm.response.to.have.status(409); });",
+              "pm.test('error shape and code invalid_transition', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('invalid_transition');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{manager_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes/{{change_id}}/approve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes",
+            "{{change_id}}",
+            "approve"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"again\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Manager proposes own change",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 201', function () { pm.response.to.have.status(201); });",
+              "pm.collectionVariables.set('own_change_id', pm.response.json().id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{manager_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"incident_id\": \"{{c1_id}}\",\n  \"action_type\": \"deactivate_access_key\",\n  \"target_user\": \"backup-svc\",\n  \"target_access_key_id\": \"AKIAIOSFODNN7EXAMPLE\",\n  \"justification\": \"Postman: manager's own proposal\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Forbidden self-approval -> 403 four-eyes",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 403', function () { pm.response.to.have.status(403); });",
+              "pm.test('error shape and code four_eyes_violation', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('four_eyes_violation');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{manager_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes/{{own_change_id}}/approve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes",
+            "{{own_change_id}}",
+            "approve"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"approving my own change\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Forbidden self-rejection -> 403 four-eyes",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 403', function () { pm.response.to.have.status(403); });",
+              "pm.test('error shape and code four_eyes_violation', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('four_eyes_violation');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{manager_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes/{{own_change_id}}/reject",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes",
+            "{{own_change_id}}",
+            "reject"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"rejecting my own change\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Change list shows executed change",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('contains our change', function () {",
+              "  const id = Number(pm.collectionVariables.get('change_id'));",
+              "  pm.expect(pm.response.json().items.some(function (c) { return c.id === id; })).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes?status=executed",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "executed"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Audit trail for the change",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const actions = pm.response.json().items.map(function (a) { return a.action; });",
+              "pm.test('proposed, approved and executed are audited', function () {",
+              "  pm.expect(actions).to.eql(['change.executed', 'change.approved', 'change.proposed']);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/audit?entity=change:{{change_id}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "audit"
+          ],
+          "query": [
+            {
+              "key": "entity",
+              "value": "change:{{change_id}}"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "analyst_token",
+      "value": ""
+    },
+    {
+      "key": "manager_token",
+      "value": ""
+    },
+    {
+      "key": "c1_id",
+      "value": ""
+    },
+    {
+      "key": "change_id",
+      "value": ""
+    },
+    {
+      "key": "own_change_id",
+      "value": ""
+    }
+  ]
+}

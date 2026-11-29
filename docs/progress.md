@@ -52,3 +52,9 @@ React + Vite + TS console with the six screens (Login, Incidents, Incident detai
 401 -> back to login, API errors shown in banners, logged-in user + role in the header. `tsc`, `eslint`, `vite build` clean.
 Verified by hand in the browser pane: login as analyst1, incident list, incident detail (timeline in event-time order). The propose -> approve -> audit part of the journey is
 covered by the Playwright E2E in Part 7 (not clicked through by hand). Token is kept in sessionStorage (cleared when the tab closes). Next: Part 7.
+
+### Part 7 — done
+- Vitest + React Testing Library: 26 tests (login form + errors, incidents filters/paging/errors, approval buttons only for managers and disabled on own proposals, API client error handling/401).
+- Playwright: one main journey passes (`python tasks.py e2e`): replay -> analyst1 opens C1 -> proposes -> manager1 approves -> `executed` (FakeRemediator) -> audit log entries. This also covers the journey clicked through in a real browser.
+- Postman/newman (`python tasks.py postman`, added as an extra command): 18 requests, 36 assertions, all pass (login, list, detail, propose, approve, forbidden self-approval/rejection, 401/403/409/422 error shapes, audit).
+Note: E2E/Postman re-use the running local DB and are safe to repeat (each run creates a new change); they need the replayed attack fixture. Next: Part 8 (AWS adapters, moto).
