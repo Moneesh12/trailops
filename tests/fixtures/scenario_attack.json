@@ -1,0 +1,145 @@
+{
+  "Records": [
+    {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "IAMUser",
+        "principalId": "AIDAEXAMPLEIAMUSER",
+        "arn": "arn:aws:iam::123456789012:user/compromised-admin",
+        "accountId": "123456789012",
+        "userName": "compromised-admin",
+        "accessKeyId": "AKIAIOSFODNN7EXAMPLE"
+      },
+      "eventTime": "2024-05-02T10:30:00Z",
+      "eventSource": "cloudtrail.amazonaws.com",
+      "eventName": "StopLogging",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "198.51.100.23",
+      "userAgent": "aws-cli/2.15.0 Python/3.11.6 Linux/6.1 exe/x86_64",
+      "requestParameters": {
+        "name": "management-events"
+      },
+      "responseElements": null,
+      "requestID": "req-aaaaaaaa",
+      "eventID": "aaaaaaaa-0000-4000-8000-000000000004",
+      "readOnly": false,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "123456789012",
+      "eventCategory": "Management"
+    },
+    {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "IAMUser",
+        "principalId": "AIDAEXAMPLEIAMUSER",
+        "arn": "arn:aws:iam::123456789012:user/compromised-admin",
+        "accountId": "123456789012",
+        "userName": "compromised-admin",
+        "accessKeyId": "AKIAIOSFODNN7EXAMPLE"
+      },
+      "eventTime": "2024-05-02T10:05:00Z",
+      "eventSource": "iam.amazonaws.com",
+      "eventName": "AttachUserPolicy",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "198.51.100.23",
+      "userAgent": "aws-cli/2.15.0 Python/3.11.6 Linux/6.1 exe/x86_64",
+      "requestParameters": {
+        "userName": "backup-svc",
+        "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess"
+      },
+      "responseElements": null,
+      "requestID": "req-aaaaaaaa",
+      "eventID": "aaaaaaaa-0000-4000-8000-000000000002",
+      "readOnly": false,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "123456789012",
+      "eventCategory": "Management"
+    },
+    {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "IAMUser",
+        "principalId": "AIDAEXAMPLEIAMUSER",
+        "arn": "arn:aws:iam::123456789012:user/compromised-admin",
+        "accountId": "123456789012",
+        "userName": "compromised-admin",
+        "accessKeyId": "AKIAIOSFODNN7EXAMPLE"
+      },
+      "eventTime": "2024-05-02T10:02:00Z",
+      "eventSource": "ec2.amazonaws.com",
+      "eventName": "DescribeInstances",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "198.51.100.23",
+      "userAgent": "aws-cli/2.15.0 Python/3.11.6 Linux/6.1 exe/x86_64",
+      "requestParameters": {
+        "instancesSet": {}
+      },
+      "responseElements": null,
+      "requestID": "req-aaaaaaaa",
+      "eventID": "aaaaaaaa-0000-4000-8000-000000000005",
+      "readOnly": true,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "123456789012",
+      "eventCategory": "Management"
+    },
+    {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "IAMUser",
+        "principalId": "AIDAEXAMPLEIAMUSER",
+        "arn": "arn:aws:iam::123456789012:user/compromised-admin",
+        "accountId": "123456789012",
+        "userName": "compromised-admin",
+        "accessKeyId": "AKIAIOSFODNN7EXAMPLE"
+      },
+      "eventTime": "2024-05-02T10:10:00Z",
+      "eventSource": "iam.amazonaws.com",
+      "eventName": "CreateAccessKey",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "198.51.100.23",
+      "userAgent": "aws-cli/2.15.0 Python/3.11.6 Linux/6.1 exe/x86_64",
+      "requestParameters": {
+        "userName": "backup-svc"
+      },
+      "responseElements": null,
+      "requestID": "req-aaaaaaaa",
+      "eventID": "aaaaaaaa-0000-4000-8000-000000000003",
+      "readOnly": false,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "123456789012",
+      "eventCategory": "Management"
+    },
+    {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "IAMUser",
+        "principalId": "AIDAEXAMPLEIAMUSER",
+        "arn": "arn:aws:iam::123456789012:user/compromised-admin",
+        "accountId": "123456789012",
+        "userName": "compromised-admin",
+        "accessKeyId": "AKIAIOSFODNN7EXAMPLE"
+      },
+      "eventTime": "2024-05-02T10:00:00Z",
+      "eventSource": "iam.amazonaws.com",
+      "eventName": "CreateUser",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "198.51.100.23",
+      "userAgent": "aws-cli/2.15.0 Python/3.11.6 Linux/6.1 exe/x86_64",
+      "requestParameters": {
+        "userName": "backup-svc"
+      },
+      "responseElements": null,
+      "requestID": "req-aaaaaaaa",
+      "eventID": "aaaaaaaa-0000-4000-8000-000000000001",
+      "readOnly": false,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "123456789012",
+      "eventCategory": "Management"
+    }
+  ]
+}

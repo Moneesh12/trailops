@@ -1,0 +1,31 @@
+# Single-event detection rules. Event names / parameter paths are verified against
+# real CloudTrail events in Phase 2 (A3).
+rules:
+  - id: R1
+    title: Root account console login
+    severity: high
+    event_names: [ConsoleLogin]
+    conditions:
+      - field_equals: {field: principal_type, value: Root}
+
+  - id: R2
+    title: CloudTrail logging disabled
+    severity: critical
+    event_names: [StopLogging, DeleteTrail]
+
+  - id: R3
+    title: S3 bucket exposure changed
+    severity: high
+    event_names: [PutBucketPolicy, PutBucketAcl, DeleteBucketPublicAccessBlock]
+
+  - id: R4
+    title: New IAM access key created
+    severity: medium
+    event_names: [CreateAccessKey]
+
+  - id: R5
+    title: Security group opened to the internet
+    severity: high
+    event_names: [AuthorizeSecurityGroupIngress]
+    conditions:
+      - params_contain_any: ["0.0.0.0/0", "::/0"]

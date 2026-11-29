@@ -16,3 +16,10 @@ _Build in progress â€” Phase 1 only. See checklist below._
 - [ ] Part 9 â€” CI and docs
 
 ## Log
+
+### Part 0 — done
+`tasks.py up` starts postgres/api/consumer/web; `/api/health` ok. Host Postgres port is 5433 (5432 was taken).
+
+### Part 1 — done
+Parser, ports, YAML single rules R1–R5, local adapters, replay, fixtures. 38 unit tests pass; benign = 0 incidents.
+Next: Part 2 (chain engine C1–C3). Open: fixtures not yet compared with real CloudTrail (Phase 2).

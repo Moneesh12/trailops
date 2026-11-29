@@ -1,0 +1,100 @@
+"""Single-event rules loaded from YAML (detector/rules/single.yaml)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from detector.models import SEVERITIES, Event
+
+RULES_DIR = Path(__file__).resolve().parent / "rules"
+
+
+class RuleConfigError(ValueError):
+    """Raised for a malformed rules file."""
+
+
+def leaf_values(value: Any) -> Iterator[str]:
+    """Yield every string found anywhere inside nested dicts/lists."""
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from leaf_values(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from leaf_values(item)
+    elif isinstance(value, str):
+        yield value
+
+
+@dataclass(frozen=True)
+class Condition:
+    """Extra match condition: field_equals, params_contain_any or params_suffix."""
+
+    kind: str
+    field: str = ""
+    value: str = ""
+    values: tuple[str, ...] = ()
+
+    def matches(self, event: Event) -> bool:
+        if self.kind == "field_equals":
+            return getattr(event, self.field, None) == self.value
+        if self.kind == "params_contain_any":
+            return any(v in self.values for v in leaf_values(event.request_parameters))
+        if self.kind == "params_suffix":
+            return any(v.endswith(self.value) for v in leaf_values(event.request_parameters))
+        raise RuleConfigError(f"unknown condition kind: {self.kind}")
+
+
+def parse_condition(raw: dict[str, Any]) -> Condition:
+    """Build a Condition from its YAML mapping."""
+    if "field_equals" in raw:
+        spec = raw["field_equals"]
+        return Condition("field_equals", field=str(spec["field"]), value=str(spec["value"]))
+    if "params_contain_any" in raw:
+        return Condition("params_contain_any", values=tuple(str(v) for v in raw["params_contain_any"]))
+    if "params_suffix" in raw:
+        return Condition("params_suffix", value=str(raw["params_suffix"]))
+    raise RuleConfigError(f"unknown condition: {raw}")
+
+
+def check_severity(severity: Any, rule_id: Any) -> str:
+    if severity not in SEVERITIES:
+        raise RuleConfigError(f"bad severity {severity!r} in rule {rule_id}")
+    return severity
+
+
+@dataclass(frozen=True)
+class SingleRule:
+    id: str
+    title: str
+    severity: str
+    event_names: tuple[str, ...]
+    conditions: tuple[Condition, ...] = field(default_factory=tuple)
+
+    def matches(self, event: Event) -> bool:
+        return event.event_name in self.event_names and all(c.matches(event) for c in self.conditions)
+
+
+def load_single_rules(path: Path | None = None) -> list[SingleRule]:
+    """Load and validate single-event rules."""
+    with open(path or RULES_DIR / "single.yaml", encoding="utf-8") as fh:
+        doc = yaml.safe_load(fh) or {}
+    rules: list[SingleRule] = []
+    for raw in doc.get("rules", []):
+        try:
+            rules.append(
+                SingleRule(
+                    id=raw["id"],
+                    title=raw["title"],
+                    severity=check_severity(raw["severity"], raw.get("id")),
+                    event_names=tuple(raw["event_names"]),
+                    conditions=tuple(parse_condition(c) for c in raw.get("conditions", [])),
+                )
+            )
+        except KeyError as exc:
+            raise RuleConfigError(f"rule missing key {exc}: {raw}") from exc
+    return rules

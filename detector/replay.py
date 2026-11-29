@@ -1,0 +1,51 @@
+"""``python tasks.py replay <fixture>``: feed CloudTrail files through the local detector."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+from pathlib import Path
+
+from app.config import ROOT, load_yaml_config
+from detector.adapters.local import LocalFileSource
+from detector.factory import build_local_detector
+from detector.parser import ParseStats, parse_bytes
+
+log = logging.getLogger("trailops.replay")
+
+
+def replay(path: Path, spool_dir: Path) -> dict:
+    """Replay a file or folder; returns a summary dict."""
+    detector = build_local_detector(spool_dir)
+    pstats = ParseStats()
+    events = []
+    for _name, blob in LocalFileSource(path).read_logs():
+        events.extend(parse_bytes(blob, pstats))
+    messages = detector.process_events(events)
+    return {
+        "records": pstats.total,
+        "parsed": pstats.parsed,
+        "skipped": pstats.skipped,
+        "skip_reasons": dict(pstats.reasons),
+        "duplicates": detector.stats.duplicates,
+        "incidents": [(m.rule_id, m.severity) for m in messages],
+        "spool_dir": str(spool_dir),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Replay CloudTrail fixtures through the detector")
+    parser.add_argument("file", help="CloudTrail JSON file (.json/.json.gz) or folder")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    spool = ROOT / load_yaml_config().get("spool_dir", "var/spool")
+    target = Path(args.file)
+    if not target.is_absolute():
+        target = ROOT / target
+    summary = replay(target, spool)
+    print(f"records={summary['records']} parsed={summary['parsed']} skipped={summary['skipped']}")
+    print(f"incidents published: {len(summary['incidents'])} {summary['incidents']}")
+
+
+if __name__ == "__main__":
+    main()
