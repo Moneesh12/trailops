@@ -41,7 +41,7 @@ class Event:
     user_agent: str = ""
     error_code: str = ""
     request_parameters: dict[str, Any] = field(default_factory=dict)
-    raw: dict[str, Any] = field(default_factory=dict, repr=False)
+    raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     def summary(self) -> dict[str, str]:
         """Event fields carried inside an incident message."""

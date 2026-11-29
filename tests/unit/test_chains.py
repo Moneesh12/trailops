@@ -177,3 +177,21 @@ def test_c3_fixture(fixtures_dir):
 
 def test_benign_scenario_has_no_chains(fixtures_dir):
     assert make_detector().process_events(parse_file(fixtures_dir / "scenario_benign.json")) == []
+
+
+def test_chain_detection_does_not_depend_on_raw_payload_of_stored_events():
+    """A store that round-trips events (like DynamoDB) loses ``raw``; identity must be the event id."""
+    from dataclasses import replace
+
+    from detector.adapters.local import MemoryChainStore
+    from detector.chains import ChainEngine
+
+    class RoundTripStore(MemoryChainStore):
+        def events_for(self, principal_arn):
+            return [replace(e, raw={}) for e in super().events_for(principal_arn)]
+
+    engine = ChainEngine(load_chains(), RoundTripStore())
+    first = make_event("CreateAccessKey", 0, raw={"original": True})
+    second = make_event("StopLogging", 5, raw={"original": True})
+    assert engine.process(first) == []
+    assert [m.rule_id for m in engine.process(second)] == ["C2"]

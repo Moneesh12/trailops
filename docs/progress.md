@@ -58,3 +58,12 @@ covered by the Playwright E2E in Part 7 (not clicked through by hand). Token is 
 - Playwright: one main journey passes (`python tasks.py e2e`): replay -> analyst1 opens C1 -> proposes -> manager1 approves -> `executed` (FakeRemediator) -> audit log entries. This also covers the journey clicked through in a real browser.
 - Postman/newman (`python tasks.py postman`, added as an extra command): 18 requests, 36 assertions, all pass (login, list, detail, propose, approve, forbidden self-approval/rejection, 401/403/409/422 error shapes, audit).
 Note: E2E/Postman re-use the running local DB and are safe to repeat (each run creates a new change); they need the replayed attack fixture. Next: Part 8 (AWS adapters, moto).
+
+### Part 8 — done
+S3Source, DynamoDedupeStore (conditional put + TTL), DynamoChainStore (sorted by event time + TTL), SqsSink/SqsSource (reject -> DLQ with reason), SnsNotifier,
+IamRemediator (allow-list + `trailops-lab=true` tag + never root + key must belong to user; only `update_access_key(Inactive)`, never delete), `detector/lambda_handler.py`
+(S3 notification via SQS, partial-batch failures), `tasks.py package-lambda` (zip with Linux PyYAML wheel). `TRAILOPS_MODE=aws` wiring for the API remediator and the consumer source.
+moto tests cover every adapter incl. allowed + refused remediation cases; no test touches real AWS (dummy credentials are forced in `tests/conftest.py`).
+190 tests pass in total. The moto tests caught a real bug: the chain engine compared events by full equality, which breaks when a store round-trips events (DynamoDB drops `raw`); it now compares by `event_id` (regression unit test added).
+Known limitation (documented for Phase 2): dedupe claims an event id before incidents are published, so a crash between the claim and the publish can lose that incident on retry.
+Next: Part 9 (CI and docs).

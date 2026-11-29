@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     seed_analyst2_password: str = Field(default="", repr=False)
     seed_manager1_password: str = Field(default="", repr=False)
     spool_dir: str = "var/spool"
+    incident_queue_url: str = ""
+    incident_dlq_url: str = ""
 
     @property
     def app_dsn(self) -> str:

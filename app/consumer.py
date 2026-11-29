@@ -55,7 +55,11 @@ def build_source(settings: Settings) -> IncidentSource:
     if settings.trailops_mode == "local":
         spool = Path(load_yaml_config().get("spool_dir", "var/spool"))
         return SpoolSource(spool if spool.is_absolute() else ROOT / spool)
-    raise RuntimeError("aws mode source is wired in Part 8")
+    from detector.adapters.aws import SqsSource
+
+    if not settings.incident_queue_url:
+        raise RuntimeError("INCIDENT_QUEUE_URL is required in aws mode")
+    return SqsSource(settings.incident_queue_url, settings.incident_dlq_url)
 
 
 def main() -> None:

@@ -61,7 +61,11 @@ def create_app(
 def _default_remediator(settings: Settings) -> object:
     if settings.trailops_mode == "local":
         return FakeRemediator()
-    raise RuntimeError("aws mode remediator is wired in Part 8")
+    from app.config import load_yaml_config
+    from app.remediation import IamRemediator
+
+    allowed = load_yaml_config().get("remediation", {}).get("allowed_users", [])
+    return IamRemediator(allowed)
 
 
 def build_default_app() -> FastAPI:
