@@ -46,3 +46,9 @@ Next: Part 5 (consumer + local pipeline).
 Consumer (`app/consumer.py`): validates, inserts incident + events + audit (actor `system`) in one transaction, acks; bad messages -> `var/spool/rejected/` with a reason file;
 DB outages leave the message for retry. `tasks.py demo-local` replays the attack scenario twice: C1, C2, R2, R4 appear once each via the API; second replay adds nothing.
 148 tests pass. Postgres connections now have a 5 s connect timeout. Next: Part 6 (web console).
+
+### Part 6 — done
+React + Vite + TS console with the six screens (Login, Incidents, Incident detail, Problems list+detail, Changes, Audit log), typed client `web/src/api.ts`,
+401 -> back to login, API errors shown in banners, logged-in user + role in the header. `tsc`, `eslint`, `vite build` clean.
+Verified by hand in the browser pane: login as analyst1, incident list, incident detail (timeline in event-time order). The propose -> approve -> audit part of the journey is
+covered by the Playwright E2E in Part 7 (not clicked through by hand). Token is kept in sessionStorage (cleared when the tab closes). Next: Part 7.
