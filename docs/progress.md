@@ -1,69 +1,77 @@
 # Progress
 
-## Summary (updated at end of run)
-_Build in progress â€” Phase 1 only. See checklist below._
+## Summary (written at the end of the Phase 1 run, 2026-11-29)
+
+**Done:** Parts 0-9 of Phase 1 (everything local; no real AWS was ever called, no real credentials exist anywhere).
+Detector (parser, R1-R5, C1-C3 with out-of-order handling, dedupe), PostgreSQL schema with an append-only audit log, FastAPI with
+four-eyes approval, consumer + local spool pipeline, React console (six screens), Vitest/Playwright/newman tests, AWS adapters tested with moto
+(S3, DynamoDB, SQS, SNS, IAM remediator, Lambda handler + packaging), GitHub Actions CI, README, runbook, architecture and AWS setup docs.
+Measured: 190 Python tests pass (90 % line coverage of `detector` + `app`), 26 Vitest tests, 1 Playwright journey, newman 18 requests / 36 assertions - all green locally.
+
+**Not done / skipped (and why):**
+- **Phase 2 (AWS, steps A1-A5) was not started** - by design; it needs a human and a real AWS account. `docs/aws-setup.md` is a checklist, not a record of work done.
+- **CI has never run on GitHub** (this folder has no remote). The workflow file is validated as YAML and every step was run locally, but the first real run may need small fixes.
+- **`npm audit --audit-level=high` is not clean for dev tooling** (newman -> faker advisory, no non-breaking fix). Shipped dependencies are clean. I did not relax the gate; see `docs/questions.md`.
+- Screenshots in the README are a placeholder.
+
+**Check these first:**
+1. `docs/questions.md` - the open npm-audit decision (accept / replace newman / pin) and the port 5433 note.
+2. Run `python tasks.py demo-local`, then try the journey in the browser (README "Run it"), including a manager trying to approve their own change.
+3. Push to GitHub and watch the first CI run (pip-audit, npm audit and gitleaks results especially).
+4. Everything in the fixtures and YAML rules is **unverified against real CloudTrail events** - compare in Phase 2 step A3 before trusting any detection claim.
+5. Deviations from CLAUDE.md are in `docs/decisions.md` (advisory lock instead of `FOR UPDATE` on the audit row; `tasks.py postman` added).
 
 ## Checklist
-- [ ] Part 0 â€” Skeleton
-- [ ] Part 1 â€” Detection core
-- [ ] Part 2 â€” Chain engine
-- [ ] Part 3 â€” Database
-- [ ] Part 4 â€” API
-- [ ] Part 5 â€” Local pipeline
-- [ ] Part 6 â€” Web console
-- [ ] Part 7 â€” Web tests + E2E + Postman
-- [ ] Part 8 â€” AWS adapters (code only)
-- [ ] Part 9 â€” CI and docs
+- [x] Part 0 - Skeleton
+- [x] Part 1 - Detection core
+- [x] Part 2 - Chain engine
+- [x] Part 3 - Database
+- [x] Part 4 - API
+- [x] Part 5 - Local pipeline
+- [x] Part 6 - Web console
+- [x] Part 7 - Web tests + E2E + Postman
+- [x] Part 8 - AWS adapters (code only)
+- [x] Part 9 - CI and docs (see the clean-clone note in the Part 9 log)
 
 ## Log
 
-### Part 0 — done
-`tasks.py up` starts postgres/api/consumer/web; `/api/health` ok. Host Postgres port is 5433 (5432 was taken).
+### Part 0 - done
+`tasks.py up` starts postgres/api/consumer/web; `/api/health` ok. Host Postgres port is 5433 (5432 was taken on the dev machine).
 
-### Part 1 — done
-Parser, ports, YAML single rules R1–R5, local adapters, replay, fixtures. 38 unit tests pass; benign = 0 incidents.
-Next: Part 2 (chain engine C1–C3). Open: fixtures not yet compared with real CloudTrail (Phase 2).
+### Part 1 - done
+Parser, ports, YAML single rules R1-R5, local adapters, replay, fixtures. 38 unit tests; benign scenario = 0 incidents.
 
-### Part 2 — done
-Chain engine C1–C3 (YAML), event-time windows, out-of-order handling, TTL purge by event-time watermark.
-61 unit tests pass, including 25 random shuffles + reversed order of `scenario_attack.json` (C1 and C2 every time).
-Decision: events with an `errorCode` still count (a denied attempt is still suspicious). Next: Part 3 (database).
+### Part 2 - done
+Chain engine C1-C3 (YAML), event-time windows, out-of-order handling, TTL purge by event-time watermark. `scenario_attack.json` gives C1 and C2 for
+25 random shuffles plus reversed order. Decision: events with an `errorCode` still count (a denied attempt is still suspicious).
 
-### Part 3 — done
-Migration `001_init.sql` (all tables, indexes, CHECKs, audit trigger incl. TRUNCATE, app role `trailops_app` with INSERT/SELECT only on audit_log),
-migration runner, `append_audit`, seed. 12 integration tests pass (audit in same txn / rollback, 20 concurrent writers gap-free, UPDATE/DELETE blocked, ON CONFLICT dedupe).
-Deviation: advisory lock instead of `FOR UPDATE` on the latest audit row (see `docs/decisions.md`). Next: Part 4 (API).
+### Part 3 - done
+Migration `001_init.sql` (all tables, indexes, CHECKs, audit trigger incl. TRUNCATE, app role `trailops_app` with INSERT/SELECT only on `audit_log`),
+migration runner, `append_audit`, seed. Integration tests: audit in the same transaction / rollback, 20 concurrent writers gap-free, UPDATE/DELETE blocked, ON CONFLICT dedupe.
+Deviation: advisory lock instead of `FOR UPDATE` on the latest audit row (the app role may not UPDATE; see `docs/decisions.md`).
 
-### Part 4 — done
-FastAPI app: JWT auth (30 min), incidents/problems/changes/audit endpoints, server-side state machines (409), four-eyes
-(403 `four_eyes_violation`), single error shape, CORS to web origin, security headers, in-memory login rate limit, docs only in local mode,
-log redaction. Approval commits first, then the Remediator runs; result stored and audited (`executed`/`failed`).
-135 tests pass (94 unit + 41 integration incl. 29 API tests). Live check: login against the container works.
-Note: Starlette TestClient prints a deprecation warning about `httpx2` (not an allowed dependency) - ignored.
-Next: Part 5 (consumer + local pipeline).
+### Part 4 - done
+JWT auth (30 min), incidents/problems/changes/audit endpoints, server-side state machines (409), four-eyes (403 `four_eyes_violation`), single error shape, CORS,
+security headers, in-memory login rate limit, docs only in local mode, log redaction. Approval commits first, then the Remediator runs; the result is stored and audited.
 
-### Part 5 — done
-Consumer (`app/consumer.py`): validates, inserts incident + events + audit (actor `system`) in one transaction, acks; bad messages -> `var/spool/rejected/` with a reason file;
-DB outages leave the message for retry. `tasks.py demo-local` replays the attack scenario twice: C1, C2, R2, R4 appear once each via the API; second replay adds nothing.
-148 tests pass. Postgres connections now have a 5 s connect timeout. Next: Part 6 (web console).
+### Part 5 - done
+Consumer validates, inserts incident + events + audit (actor `system`) in one transaction, acks; bad messages go to `var/spool/rejected/` with a reason file; DB outages are retried.
+`tasks.py demo-local` replays the attack scenario twice: C1, C2, R2, R4 appear once each via the API; the second replay adds nothing.
 
-### Part 6 — done
-React + Vite + TS console with the six screens (Login, Incidents, Incident detail, Problems list+detail, Changes, Audit log), typed client `web/src/api.ts`,
-401 -> back to login, API errors shown in banners, logged-in user + role in the header. `tsc`, `eslint`, `vite build` clean.
-Verified by hand in the browser pane: login as analyst1, incident list, incident detail (timeline in event-time order). The propose -> approve -> audit part of the journey is
-covered by the Playwright E2E in Part 7 (not clicked through by hand). Token is kept in sessionStorage (cleared when the tab closes). Next: Part 7.
+### Part 6 - done
+React + Vite + TS console with six screens, typed client, 401 returns to login, errors shown in banners, user + role in the header. Token in `sessionStorage`.
 
-### Part 7 — done
-- Vitest + React Testing Library: 26 tests (login form + errors, incidents filters/paging/errors, approval buttons only for managers and disabled on own proposals, API client error handling/401).
-- Playwright: one main journey passes (`python tasks.py e2e`): replay -> analyst1 opens C1 -> proposes -> manager1 approves -> `executed` (FakeRemediator) -> audit log entries. This also covers the journey clicked through in a real browser.
-- Postman/newman (`python tasks.py postman`, added as an extra command): 18 requests, 36 assertions, all pass (login, list, detail, propose, approve, forbidden self-approval/rejection, 401/403/409/422 error shapes, audit).
-Note: E2E/Postman re-use the running local DB and are safe to repeat (each run creates a new change); they need the replayed attack fixture. Next: Part 8 (AWS adapters, moto).
+### Part 7 - done
+26 Vitest tests; one Playwright journey (replay -> analyst proposes -> manager approves -> executed -> audit entries); newman 18 requests / 36 assertions incl. forbidden self-approval.
+`tasks.py postman` was added as an extra command.
 
-### Part 8 — done
-S3Source, DynamoDedupeStore (conditional put + TTL), DynamoChainStore (sorted by event time + TTL), SqsSink/SqsSource (reject -> DLQ with reason), SnsNotifier,
-IamRemediator (allow-list + `trailops-lab=true` tag + never root + key must belong to user; only `update_access_key(Inactive)`, never delete), `detector/lambda_handler.py`
-(S3 notification via SQS, partial-batch failures), `tasks.py package-lambda` (zip with Linux PyYAML wheel). `TRAILOPS_MODE=aws` wiring for the API remediator and the consumer source.
-moto tests cover every adapter incl. allowed + refused remediation cases; no test touches real AWS (dummy credentials are forced in `tests/conftest.py`).
-190 tests pass in total. The moto tests caught a real bug: the chain engine compared events by full equality, which breaks when a store round-trips events (DynamoDB drops `raw`); it now compares by `event_id` (regression unit test added).
-Known limitation (documented for Phase 2): dedupe claims an event id before incidents are published, so a crash between the claim and the publish can lose that incident on retry.
-Next: Part 9 (CI and docs).
+### Part 8 - done
+S3Source, DynamoDedupeStore, DynamoChainStore, SqsSink/SqsSource (reject -> DLQ), SnsNotifier, IamRemediator (allow-list + tag + never root + key must belong to user; only deactivates),
+`lambda_handler.py`, `package-lambda`. moto tests cover each adapter and both allowed and refused remediation. The moto tests found a real bug (chain engine compared events by full equality, which
+breaks when a store drops `raw`); fixed to use `event_id`, regression test added.
+Known limitation: dedupe claims an event id before incidents are published, so a crash in between can lose that incident on retry.
+
+### Part 9 - done
+GitHub Actions workflow (ruff, pytest with a Postgres service, moto, web lint/typecheck/Vitest/build, Playwright + newman, pip-audit, npm audit, gitleaks), README, runbook
+("DLQ alarm fired", "change execution failed"), postmortem template, architecture and AWS setup docs, results (measured numbers only), pinned versions (Python base image pinned to an exact patch version).
+Dependency audit: pip-audit clean; npm `overrides` fixed newman's transitive advisories except one dev-only faker advisory (open question, gate not relaxed).

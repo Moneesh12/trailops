@@ -18,3 +18,8 @@ row rolls back with the change it records. Verified by the 20-concurrent-writers
 Migration `001` creates role `trailops_app` without a password (no secret in git); `tasks.py migrate` sets
 its password from `APP_DB_PASSWORD`. The API and consumer connect as this role. Future migrations must
 `GRANT` on any new tables.
+
+## Other
+- `tasks.py postman` was added (not in the CLAUDE.md command list) so newman runs the same way locally and in CI.
+- Web token is stored in `sessionStorage` (cleared with the tab). An httpOnly cookie would be safer against XSS but needs CSRF handling; out of scope for Phase 1.
+- `web/package.json` `overrides` pin patched versions of newman's transitive dependencies (lodash, underscore, handlebars, flatted, node-forge, uuid) to clear their advisories.
