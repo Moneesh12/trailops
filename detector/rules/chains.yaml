@@ -1,6 +1,7 @@
 # Attack-chain rules: ordered steps by the SAME principal inside the window (event time).
 # Event names / parameter paths are verified against real CloudTrail events in Phase 2 (A3).
 # `mitre`: MITRE ATT&CK (Enterprise) techniques the whole chain represents (our judgement, not MITRE's).
+# `runbook`: generic analyst guidance (ours); see single.yaml for the "In TrailOps" / "Manual" convention.
 chains:
   - id: C1
     title: "Privilege escalation: new admin user with access key"
@@ -22,6 +23,21 @@ chains:
       - id: T1098.001
         name: "Account Manipulation: Additional Cloud Credentials"
         tactics: [Persistence, Privilege Escalation]
+    runbook:
+      summary: >-
+        Within 30 minutes the same principal created an IAM user, gave it AdministratorAccess and created an
+        access key for it. This is the classic way to plant a backdoor administrator.
+      triage:
+        - Treat as critical. Check whether any approved provisioning explains it (it rarely does).
+        - Look at how the creating principal authenticated (source IP, user agent) and whether its own credentials may be stolen.
+        - List everything the new access key has done since it was created.
+      containment:
+        - "In TrailOps: use the suggested change to deactivate the new access key (a second person must approve)."
+        - "Manual: detach AdministratorAccess from the new user and remove any console password."
+        - "Manual: investigate and, if needed, rotate the creating principal's credentials."
+        - "In TrailOps: link this and related incidents to a problem and record the root cause."
+      false_positives:
+        - Bootstrap scripts that create admin users (they should be replaced by roles).
 
   - id: C2
     title: "Defense evasion: access key created, then logging disabled"
@@ -37,6 +53,19 @@ chains:
       - id: T1562.008
         name: "Impair Defenses: Disable or Modify Cloud Logs"
         tactics: [Defense Evasion]
+    runbook:
+      summary: >-
+        The same principal created an access key and then stopped or deleted a CloudTrail trail within an hour:
+        persistence followed by hiding the tracks.
+      triage:
+        - Check whether another trail is still recording, then review everything the principal and the new key did.
+        - Confirm there is no approved change covering both actions.
+      containment:
+        - "Manual: restart logging (StartLogging) or recreate the trail first, to restore visibility."
+        - "In TrailOps: use the suggested change to deactivate the new access key (four-eyes)."
+        - "Manual: investigate the principal's other credentials."
+      false_positives:
+        - Very rare; an administrator who rotated a key and then performed a planned trail change.
 
   - id: C3
     title: "Exposure: security group opened to the internet, then instance launched"
@@ -54,3 +83,17 @@ chains:
       - id: T1578.002
         name: "Modify Cloud Compute Infrastructure: Create Cloud Instance"
         tactics: [Defense Evasion]
+    runbook:
+      summary: >-
+        The same principal opened a security group to the internet and launched an instance within 30 minutes.
+        This can be an exposed test server or an attacker's host (for example for crypto mining).
+      triage:
+        - Which instance type and image were launched? Large or GPU instance types are a warning sign.
+        - Is the opened security group attached to the new instance, and on which ports?
+        - Is the principal expected to launch instances in this account and region?
+      containment:
+        - "Manual: revoke the open ingress rule."
+        - "Manual: snapshot the instance for investigation, then stop it if it is not approved."
+        - "In TrailOps: if the principal's access key is suspected, propose a change to deactivate it."
+      false_positives:
+        - Developers quickly launching a test server (still worth fixing the open rule).

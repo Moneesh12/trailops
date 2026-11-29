@@ -546,3 +546,11 @@ def test_sla_metrics_endpoint(client, auth, make_incident):
 
 def test_sla_metrics_require_auth(client):
     assert_error(client.get("/api/incidents/metrics"), 401, "unauthorized")
+
+
+def test_incident_detail_includes_the_rule_runbook(client, auth, make_incident):
+    iid = make_incident()["R2"]
+    rb = client.get(f"/api/incidents/{iid}", headers=auth("analyst1")).json()["runbook"]
+    assert "CloudTrail trail was stopped or deleted" in rb["summary"]
+    assert rb["containment"][0].startswith("Manual: restart logging")
+    assert rb["triage"] and isinstance(rb["false_positives"], list)

@@ -29,6 +29,7 @@ function detail(): IncidentDetail {
       { action_type: "deactivate_access_key", target_user: "backup-svc", target_access_key_id: KEY, source_event_id: "e3", reason: REASON },
     ],
     changes: [],
+    runbook: null,
   };
 }
 

@@ -42,3 +42,8 @@ stored as extra columns, so the numbers always agree with the tamper-resistant r
 does not count). Resolve = latest move to `resolved` while the incident is resolved/closed; a reopen clears it. The SLA clock starts at
 `incidents.created_at` (when the incident was logged), not at the CloudTrail event time. Targets in `trailops.yaml` are our own lab choice.
 Summary numbers are computed in Python over all incidents (fine at lab scale; would move to SQL for large volumes).
+
+## Part 14: runbooks live next to the rules
+Runbooks are part of each rule's YAML (required and validated) so a new rule cannot ship without guidance, and the generated coverage
+document stays in sync. Containment steps must start with "In TrailOps:" or "Manual:" (tested), and in-app steps may only promise what the tool
+does (deactivate an access key, link to a problem). The guidance is generic and written by us, not taken from an external playbook.

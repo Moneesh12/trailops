@@ -114,6 +114,54 @@ def parse_mitre(raw: Any, rule_id: Any) -> tuple[Technique, ...]:
     return tuple(out)
 
 
+@dataclass(frozen=True)
+class Runbook:
+    """Analyst guidance for a rule: what it means, how to triage, how to contain, known false positives."""
+
+    summary: str
+    triage: tuple[str, ...]
+    containment: tuple[str, ...]
+    false_positives: tuple[str, ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "summary": self.summary,
+            "triage": list(self.triage),
+            "containment": list(self.containment),
+            "false_positives": list(self.false_positives),
+        }
+
+
+def _text_list(raw: Any, rule_id: Any, key: str, required: bool) -> tuple[str, ...]:
+    if raw is None and not required:
+        return ()
+    if not isinstance(raw, list) or (required and not raw):
+        raise RuleConfigError(
+            f"rule {rule_id}: runbook.{key} must be a {'non-empty ' if required else ''}list"
+        )
+    if not all(isinstance(item, str) and item.strip() for item in raw):
+        raise RuleConfigError(f"rule {rule_id}: runbook.{key} entries must be non-empty text")
+    return tuple(item.strip() for item in raw)
+
+
+def parse_runbook(raw: Any, rule_id: Any) -> Runbook:
+    """Validate a rule's required ``runbook`` block."""
+    if not isinstance(raw, dict):
+        raise RuleConfigError(f"rule {rule_id} needs a 'runbook' block")
+    summary = raw.get("summary")
+    if not isinstance(summary, str) or not summary.strip():
+        raise RuleConfigError(f"rule {rule_id}: runbook.summary is required")
+    unknown = set(raw) - {"summary", "triage", "containment", "false_positives"}
+    if unknown:
+        raise RuleConfigError(f"rule {rule_id}: unknown runbook keys {sorted(unknown)}")
+    return Runbook(
+        summary=" ".join(summary.split()),
+        triage=_text_list(raw.get("triage"), rule_id, "triage", True),
+        containment=_text_list(raw.get("containment"), rule_id, "containment", True),
+        false_positives=_text_list(raw.get("false_positives"), rule_id, "false_positives", False),
+    )
+
+
 def check_severity(severity: Any, rule_id: Any) -> str:
     if severity not in SEVERITIES:
         raise RuleConfigError(f"bad severity {severity!r} in rule {rule_id}")
@@ -128,6 +176,7 @@ class SingleRule:
     event_names: tuple[str, ...]
     conditions: tuple[Condition, ...] = field(default_factory=tuple)
     mitre: tuple[Technique, ...] = field(default_factory=tuple)
+    runbook: Runbook | None = None
 
     def matches(self, event: Event) -> bool:
         return event.event_name in self.event_names and all(c.matches(event) for c in self.conditions)
@@ -152,6 +201,7 @@ def load_single_rules(path: Path | None = None) -> list[SingleRule]:
                     event_names=tuple(raw["event_names"]),
                     conditions=tuple(parse_condition(c) for c in raw.get("conditions", [])),
                     mitre=parse_mitre(raw.get("mitre"), raw.get("id")),
+                    runbook=parse_runbook(raw.get("runbook"), raw.get("id")),
                 )
             )
         except KeyError as exc:

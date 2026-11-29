@@ -95,3 +95,8 @@ th { background: #eef1f6; font-size: 0.8rem; text-transform: uppercase; letter-s
 .sla-at_risk { background: #fff3c4; color: #6b5200; }
 .sla-breached { background: #fde0e0; color: #8a1111; }
 .sla-summary { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0 0 1rem; }
+
+.runbook h2 { margin-top: 0; }
+.runbook h3 { margin-top: 0.75rem; }
+.runbook ol, .runbook ul { margin: 0.25rem 0 0.5rem; padding-left: 1.4rem; }
+.runbook li { margin-bottom: 0.2rem; }

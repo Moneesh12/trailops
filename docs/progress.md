@@ -37,6 +37,7 @@ Measured: 190 Python tests pass (90 % line coverage of `detector` + `app`), 26 V
 - [x] Part 11 - MITRE ATT&CK mapping and coverage (extension)
 - [x] Part 12 - Suggested changes / smart prefill (extension)
 - [x] Part 13 - ITIL SLA metrics (extension)
+- [x] Part 14 - Rule runbooks (extension)
 
 ## Log
 
@@ -111,3 +112,8 @@ SLA targets per severity in `trailops.yaml` (validated); view `incident_timings`
 `app/sla.py` evaluates met / breached / at risk / on track; incidents list + detail carry `sla`; `GET /api/incidents/metrics` gives counts and medians per severity;
 Incidents screen has an SLA column + summary line, detail screen shows due times and time left. 274 Python tests, 53 Vitest, Playwright and newman (36/36) pass.
 Live check: the local demo incidents (never acknowledged) show as breached, as expected.
+
+### Part 14 - done (extension, 2026-11-30)
+Required `runbook` (summary, triage, containment, false positives) on every rule/chain, validated on load; containment steps tagged "In TrailOps" or "Manual"
+(tested); incident detail API returns the runbook and the screen shows it as a card; the generated coverage document has a Runbooks section (drift-checked).
+289 Python tests, 56 Vitest, Playwright pass. Runbook text is my own generic guidance - worth a human read before showing it.

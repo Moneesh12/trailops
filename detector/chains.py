@@ -19,10 +19,12 @@ from detector.rules import (
     RULES_DIR,
     Condition,
     RuleConfigError,
+    Runbook,
     Technique,
     check_severity,
     parse_condition,
     parse_mitre,
+    parse_runbook,
 )
 from detector.suggestions import suggest_changes
 
@@ -56,6 +58,7 @@ class ChainRule:
     window: timedelta
     steps: tuple[Step, ...]
     mitre: tuple[Technique, ...] = ()
+    runbook: Runbook | None = None
 
     def relevant(self, event: Event) -> bool:
         """True if the event could be any step of this chain."""
@@ -83,6 +86,7 @@ def load_chains(path: Path | None = None) -> list[ChainRule]:
                     window=timedelta(minutes=float(raw["window_minutes"])),
                     steps=steps,
                     mitre=parse_mitre(raw.get("mitre"), raw["id"]),
+                    runbook=parse_runbook(raw.get("runbook"), raw["id"]),
                 )
             )
         except KeyError as exc:

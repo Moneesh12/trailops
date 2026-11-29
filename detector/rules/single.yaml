@@ -2,6 +2,8 @@
 # real CloudTrail events in Phase 2 (A3).
 # `mitre`: MITRE ATT&CK (Enterprise) techniques this rule gives evidence of. The mapping is our own judgement,
 # not an official MITRE mapping; `tasks.py coverage` turns it into docs/detection-coverage.md.
+# `runbook`: generic analyst guidance (ours). "In TrailOps" = done through a proposed change (four-eyes);
+# "Manual" = done outside TrailOps, which only automates deactivating an access key.
 rules:
   - id: R1
     title: Root account console login
@@ -13,6 +15,21 @@ rules:
       - id: T1078.004
         name: "Valid Accounts: Cloud Accounts"
         tactics: [Initial Access, Persistence, Privilege Escalation, Defense Evasion]
+    runbook:
+      summary: >-
+        The root user signed in to the AWS console. Root should almost never be used, so treat this as a
+        possible account compromise until the account owner confirms it.
+      triage:
+        - Ask the account owner whether the sign-in was planned (only a few tasks, such as some billing and account settings, need root).
+        - Compare the source IP and user agent with the owner's usual location and browser.
+        - Check whether MFA was used (additionalEventData.MFAUsed in the raw CloudTrail record).
+        - Look for any other root activity in the same period (userIdentity.type = Root).
+      containment:
+        - "Manual: if not planned, the account owner resets the root password and MFA device."
+        - "Manual: confirm the root user has no access keys; delete any that exist."
+        - "In TrailOps: if root use keeps happening, link the incidents to a problem and record the root cause."
+      false_positives:
+        - Planned root-only tasks performed by the account owner, ideally announced in advance.
 
   - id: R2
     title: CloudTrail logging disabled
@@ -22,6 +39,20 @@ rules:
       - id: T1562.008
         name: "Impair Defenses: Disable or Modify Cloud Logs"
         tactics: [Defense Evasion]
+    runbook:
+      summary: >-
+        A CloudTrail trail was stopped or deleted. Attackers do this to hide what they do next, so assume
+        activity after this point may be missing from the logs.
+      triage:
+        - Identify the principal and check whether an approved change covers the trail work.
+        - Check whether another trail (multi-region or organisation trail) is still recording.
+        - Review the principal's activity just before this event; an access key created shortly before also raises chain C2.
+      containment:
+        - "Manual: restart logging (StartLogging) or recreate the trail first, to restore visibility."
+        - "In TrailOps: if the principal's access key is suspected, propose a change to deactivate it (four-eyes)."
+        - "Manual: review the gap in logging and whether other evidence sources (for example VPC flow logs) cover it."
+      false_positives:
+        - A planned trail migration or consolidation (for example moving to an organisation trail).
 
   - id: R3
     title: S3 bucket exposure changed
@@ -31,6 +62,21 @@ rules:
       - id: T1530
         name: Data from Cloud Storage
         tactics: [Collection]
+    runbook:
+      summary: >-
+        A bucket policy or ACL was changed, or the bucket's public access block was removed. Data in the
+        bucket may now be readable by people outside the account.
+      triage:
+        - Read the new policy or ACL in the request parameters; look for Principal "*" or grants to AllUsers / AuthenticatedUsers.
+        - Check whether the bucket is meant to be public (for example a static website) and whether account-level Block Public Access is on.
+        - Identify what data the bucket holds and who owns it.
+      containment:
+        - "Manual: restore Block Public Access or revert the policy / ACL."
+        - "Manual: if it was exposed, review S3 server access logs or data events for downloads during the exposure."
+        - "In TrailOps: if a leaked access key made the change, propose a change to deactivate it."
+      false_positives:
+        - Buckets that are intentionally public.
+        - "Policy changes that do not grant public access (this rule fires on any policy change: a known limitation)."
 
   - id: R4
     title: New IAM access key created
@@ -40,6 +86,20 @@ rules:
       - id: T1098.001
         name: "Account Manipulation: Additional Cloud Credentials"
         tactics: [Persistence, Privilege Escalation]
+    runbook:
+      summary: >-
+        A new long-lived IAM access key was created. This is routine during key rotation, but it is also a
+        common way for an attacker to keep access.
+      triage:
+        - Who created the key and for whom? A key created for a different user is more suspicious than self-service rotation.
+        - Is the user expected to have programmatic access at all?
+        - For rotation, check that the old key is deactivated soon after; two active keys for long is a warning sign.
+      containment:
+        - "In TrailOps: use the suggested change to deactivate the new key (a second person must approve)."
+        - "Manual: review what the key was used for since it was created (CloudTrail, filtered by the access key id)."
+      false_positives:
+        - Routine key rotation by the key owner.
+        - Setting up a service user for CI or an integration (better replaced by roles).
 
   - id: R5
     title: Security group opened to the internet
@@ -51,3 +111,15 @@ rules:
       - id: T1562.007
         name: "Impair Defenses: Disable or Modify Cloud Firewall"
         tactics: [Defense Evasion]
+    runbook:
+      summary: >-
+        A security group rule now allows traffic from anywhere on the internet (0.0.0.0/0 or ::/0).
+      triage:
+        - Which ports were opened? SSH (22), RDP (3389) and database ports are high risk; 80/443 on a load balancer may be intended.
+        - Which instances or load balancers use this security group?
+        - Did the same principal launch an instance soon after? That also raises chain C3.
+      containment:
+        - "Manual: revoke the rule (RevokeSecurityGroupIngress) or narrow it to known address ranges."
+        - "Manual: if a sensitive port was open, check the affected hosts for signs of access."
+      false_positives:
+        - Public web load balancers on ports 80/443.

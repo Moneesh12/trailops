@@ -13,7 +13,7 @@ from app.api.schemas import AssignBody, IncidentStatus, LinkProblemBody, NoteBod
 from app.db.audit import append_audit
 from app.sla import incident_sla, summarize
 from app.workflows import InvalidTransitionError, check_transition
-from detector.coverage import techniques_for
+from detector.coverage import runbook_for, techniques_for
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
 
@@ -118,6 +118,7 @@ def get_incident(incident_id: int, request: Request, _: CurrentUser = Depends(cu
         "notes": notes,
         "problem": problem,
         "mitre": mitre,
+        "runbook": runbook_for(incident["rule_id"]),
         "suggested_changes": extra["suggested_changes"],
         "changes": changes,
     }

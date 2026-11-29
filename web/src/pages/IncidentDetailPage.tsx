@@ -5,6 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { EventTimeline } from "../EventTimeline";
 import { SlaLine } from "../Sla";
+import { RunbookCard } from "../RunbookCard";
 import { SuggestedChanges } from "../SuggestedChanges";
 import { ErrorBanner, Field, Loading, SeverityBadge, StatusBadge, TechniqueList, formatTime } from "../components";
 import { errorMessage, useLoad } from "../hooks";
@@ -105,6 +106,8 @@ export default function IncidentDetailPage() {
           {notice}
         </div>
       )}
+
+      <RunbookCard runbook={inc.runbook ?? null} />
 
       <h2>Event timeline</h2>
       <EventTimeline events={inc.events} completedBy={inc.completed_by_event_id} />

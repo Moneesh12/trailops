@@ -333,6 +333,13 @@ Tick each box in `docs/progress.md` when its exit check passes.
   incidents list and detail API include it; `GET /api/incidents/metrics` returns counts and median times per
   severity. The Incidents screen shows an SLA column and a one-line summary; the detail screen shows due times.
   No new screens (non-goal: dashboards). Targets are our choice, labelled as such. *Exit:* tests at every layer.
+- [x] **Part 14 — Rule runbooks.** Every rule and chain in the YAML carries a required `runbook`
+  (`summary`, ordered `triage` steps, ordered `containment` steps, optional `false_positives`; validated on
+  load). Containment steps say whether they are done **in TrailOps** (propose a change) or **manually** outside it
+  (TrailOps only automates deactivating an access key). The incident detail API returns the runbook for the
+  incident's rule and the screen shows it; the generated coverage document gets a runbook section (still
+  drift-checked). Guidance is ours and generic; it does not replace an organisation's own procedures.
+  *Exit:* tests at every layer.
 
 If time runs short, cut in this order: Problems screen polish → C3 → Postman → Vitest breadth.
 Never cut: dedupe, out-of-order chains, four-eyes, audit-in-transaction, remediation allow-list, E2E.

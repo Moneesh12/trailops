@@ -19,7 +19,7 @@ from detector.adapters.local import MemoryChainStore, MemoryDedupeStore
 from detector.chains import ChainEngine, load_chains
 from detector.engine import Detector
 from detector.parser import parse_file
-from detector.rules import RULES_DIR, TACTICS, Technique, load_single_rules
+from detector.rules import RULES_DIR, TACTICS, Runbook, Technique, load_single_rules
 
 ROOT = Path(__file__).resolve().parent.parent
 DOC_PATH = ROOT / "docs" / "detection-coverage.md"
@@ -38,13 +38,14 @@ class RuleInfo:
     rule_type: str
     severity: str
     techniques: tuple[Technique, ...]
+    runbook: Runbook | None = None
 
 
 @lru_cache(maxsize=1)
 def catalog() -> tuple[RuleInfo, ...]:
     """All rules and chains with their ATT&CK techniques, in YAML order."""
-    singles = [RuleInfo(r.id, r.title, "single", r.severity, r.mitre) for r in load_single_rules()]
-    chains = [RuleInfo(c.id, c.title, "chain", c.severity, c.mitre) for c in load_chains()]
+    singles = [RuleInfo(r.id, r.title, "single", r.severity, r.mitre, r.runbook) for r in load_single_rules()]
+    chains = [RuleInfo(c.id, c.title, "chain", c.severity, c.mitre, c.runbook) for c in load_chains()]
     return tuple(singles + chains)
 
 
@@ -57,6 +58,14 @@ def techniques_for(rule_id: str) -> list[dict]:
                 for t in info.techniques
             ]
     return []
+
+
+def runbook_for(rule_id: str) -> dict | None:
+    """Runbook for one rule id as a plain dict (used by the API), or None for an unknown rule."""
+    for info in catalog():
+        if info.id == rule_id and info.runbook is not None:
+            return info.runbook.as_dict()
+    return None
 
 
 def load_gaps(path: Path | None = None) -> list[dict]:
@@ -154,6 +163,25 @@ def render_markdown(fixtures: Path = FIXTURES) -> str:
     ]
     for gap in gaps:
         out.append(f"| {_link(gap['id'])} | {gap['name']} | {', '.join(gap['tactics'])} | {gap['why']} |")
+    out += [
+        "",
+        "## Runbooks",
+        "",
+        "Generic analyst guidance per rule (ours; it does not replace an organisation's own procedures).",
+        '"In TrailOps" = done through a proposed change with four-eyes approval;',
+        '"Manual" = done outside TrailOps.',
+    ]
+    for info in rules:
+        if info.runbook is None:
+            continue
+        rb = info.runbook
+        out += ["", f"### {info.id} - {info.title}", "", rb.summary, "", "**Triage**", ""]
+        out += [f"{n}. {step}" for n, step in enumerate(rb.triage, start=1)]
+        out += ["", "**Containment**", ""]
+        out += [f"{n}. {step}" for n, step in enumerate(rb.containment, start=1)]
+        if rb.false_positives:
+            out += ["", "**Common false positives**", ""]
+            out += [f"- {fp}" for fp in rb.false_positives]
     out.append("")
     return "\n".join(out)
 

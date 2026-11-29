@@ -92,6 +92,15 @@ export interface IncidentDetail extends Incident {
   suggested_changes: SuggestedChange[];
   /** Changes already proposed for this incident. */
   changes: IncidentChangeRef[];
+  /** Analyst guidance for the incident's rule; null for an unknown rule. */
+  runbook: Runbook | null;
+}
+
+export interface Runbook {
+  summary: string;
+  triage: string[];
+  containment: string[];
+  false_positives: string[];
 }
 
 export interface SuggestedChange {

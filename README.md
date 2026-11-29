@@ -67,6 +67,10 @@ targets). Timings are derived from the **audit log** (view `incident_timings`), 
 restarts the resolve clock. Each incident is `on track`, `at risk` (75 % of the target used), `met` or `breached`; the Incidents screen shows an
 SLA column and a one-line summary (breaches, risks, median times), the detail screen shows due times. `GET /api/incidents/metrics` returns the numbers.
 
+**Rule runbooks** — every rule and chain carries analyst guidance in its YAML: what it means, ordered triage steps, containment steps
+marked *in TrailOps* (a proposed change with four-eyes approval) or *manual* (outside the tool), and common false positives. The incident
+screen shows the runbook for that incident; [docs/detection-coverage.md](docs/detection-coverage.md) lists them all. Guidance is generic and ours.
+
 **Detection** — single-event rules R1–R5 and attack chains C1–C3 are YAML (`detector/rules/`). Chains are evaluated by *event time* and
 tolerate out-of-order delivery (a late event still completes a chain); a replay never creates duplicate incidents (event-id dedupe in the
 detector, `ON CONFLICT (dedupe_key) DO NOTHING` in the database).
@@ -114,7 +118,7 @@ The journey to try: open the **C1 – Privilege escalation** incident → *Propo
 | E2E | `web/playwright` | one main journey |
 | API | `postman/` | newman collection incl. forbidden self-approval |
 
-Measured on 2026-11-30 (`pytest tests`): 274 passed. Web: 53 Vitest tests.
+Measured on 2026-11-30 (`pytest tests`): 289 passed. Web: 56 Vitest tests.
 Coverage numbers are reported by CI; they are not targets.
 
 ## Repository layout

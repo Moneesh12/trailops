@@ -67,3 +67,170 @@ these are the obvious ones for an AWS account.
 | [T1485](https://attack.mitre.org/techniques/T1485/) | Data Destruction | Impact | No rules for mass DeleteObject/DeleteBucket; S3 data events are usually not in a management-event trail. |
 | [T1496](https://attack.mitre.org/techniques/T1496/) | Resource Hijacking | Impact | Unusual RunInstances volume or GPU instance types would need baselines; only covered indirectly by C3. |
 | [T1556.006](https://attack.mitre.org/techniques/T1556/006/) | Modify Authentication Process: Multi-Factor Authentication | Credential Access, Defense Evasion, Persistence | No rule for DeactivateMFADevice / DeleteVirtualMFADevice yet (straightforward single-event rule to add next). |
+
+## Runbooks
+
+Generic analyst guidance per rule (ours; it does not replace an organisation's own procedures).
+"In TrailOps" = done through a proposed change with four-eyes approval;
+"Manual" = done outside TrailOps.
+
+### R1 - Root account console login
+
+The root user signed in to the AWS console. Root should almost never be used, so treat this as a possible account compromise until the account owner confirms it.
+
+**Triage**
+
+1. Ask the account owner whether the sign-in was planned (only a few tasks, such as some billing and account settings, need root).
+2. Compare the source IP and user agent with the owner's usual location and browser.
+3. Check whether MFA was used (additionalEventData.MFAUsed in the raw CloudTrail record).
+4. Look for any other root activity in the same period (userIdentity.type = Root).
+
+**Containment**
+
+1. Manual: if not planned, the account owner resets the root password and MFA device.
+2. Manual: confirm the root user has no access keys; delete any that exist.
+3. In TrailOps: if root use keeps happening, link the incidents to a problem and record the root cause.
+
+**Common false positives**
+
+- Planned root-only tasks performed by the account owner, ideally announced in advance.
+
+### R2 - CloudTrail logging disabled
+
+A CloudTrail trail was stopped or deleted. Attackers do this to hide what they do next, so assume activity after this point may be missing from the logs.
+
+**Triage**
+
+1. Identify the principal and check whether an approved change covers the trail work.
+2. Check whether another trail (multi-region or organisation trail) is still recording.
+3. Review the principal's activity just before this event; an access key created shortly before also raises chain C2.
+
+**Containment**
+
+1. Manual: restart logging (StartLogging) or recreate the trail first, to restore visibility.
+2. In TrailOps: if the principal's access key is suspected, propose a change to deactivate it (four-eyes).
+3. Manual: review the gap in logging and whether other evidence sources (for example VPC flow logs) cover it.
+
+**Common false positives**
+
+- A planned trail migration or consolidation (for example moving to an organisation trail).
+
+### R3 - S3 bucket exposure changed
+
+A bucket policy or ACL was changed, or the bucket's public access block was removed. Data in the bucket may now be readable by people outside the account.
+
+**Triage**
+
+1. Read the new policy or ACL in the request parameters; look for Principal "*" or grants to AllUsers / AuthenticatedUsers.
+2. Check whether the bucket is meant to be public (for example a static website) and whether account-level Block Public Access is on.
+3. Identify what data the bucket holds and who owns it.
+
+**Containment**
+
+1. Manual: restore Block Public Access or revert the policy / ACL.
+2. Manual: if it was exposed, review S3 server access logs or data events for downloads during the exposure.
+3. In TrailOps: if a leaked access key made the change, propose a change to deactivate it.
+
+**Common false positives**
+
+- Buckets that are intentionally public.
+- Policy changes that do not grant public access (this rule fires on any policy change: a known limitation).
+
+### R4 - New IAM access key created
+
+A new long-lived IAM access key was created. This is routine during key rotation, but it is also a common way for an attacker to keep access.
+
+**Triage**
+
+1. Who created the key and for whom? A key created for a different user is more suspicious than self-service rotation.
+2. Is the user expected to have programmatic access at all?
+3. For rotation, check that the old key is deactivated soon after; two active keys for long is a warning sign.
+
+**Containment**
+
+1. In TrailOps: use the suggested change to deactivate the new key (a second person must approve).
+2. Manual: review what the key was used for since it was created (CloudTrail, filtered by the access key id).
+
+**Common false positives**
+
+- Routine key rotation by the key owner.
+- Setting up a service user for CI or an integration (better replaced by roles).
+
+### R5 - Security group opened to the internet
+
+A security group rule now allows traffic from anywhere on the internet (0.0.0.0/0 or ::/0).
+
+**Triage**
+
+1. Which ports were opened? SSH (22), RDP (3389) and database ports are high risk; 80/443 on a load balancer may be intended.
+2. Which instances or load balancers use this security group?
+3. Did the same principal launch an instance soon after? That also raises chain C3.
+
+**Containment**
+
+1. Manual: revoke the rule (RevokeSecurityGroupIngress) or narrow it to known address ranges.
+2. Manual: if a sensitive port was open, check the affected hosts for signs of access.
+
+**Common false positives**
+
+- Public web load balancers on ports 80/443.
+
+### C1 - Privilege escalation: new admin user with access key
+
+Within 30 minutes the same principal created an IAM user, gave it AdministratorAccess and created an access key for it. This is the classic way to plant a backdoor administrator.
+
+**Triage**
+
+1. Treat as critical. Check whether any approved provisioning explains it (it rarely does).
+2. Look at how the creating principal authenticated (source IP, user agent) and whether its own credentials may be stolen.
+3. List everything the new access key has done since it was created.
+
+**Containment**
+
+1. In TrailOps: use the suggested change to deactivate the new access key (a second person must approve).
+2. Manual: detach AdministratorAccess from the new user and remove any console password.
+3. Manual: investigate and, if needed, rotate the creating principal's credentials.
+4. In TrailOps: link this and related incidents to a problem and record the root cause.
+
+**Common false positives**
+
+- Bootstrap scripts that create admin users (they should be replaced by roles).
+
+### C2 - Defense evasion: access key created, then logging disabled
+
+The same principal created an access key and then stopped or deleted a CloudTrail trail within an hour: persistence followed by hiding the tracks.
+
+**Triage**
+
+1. Check whether another trail is still recording, then review everything the principal and the new key did.
+2. Confirm there is no approved change covering both actions.
+
+**Containment**
+
+1. Manual: restart logging (StartLogging) or recreate the trail first, to restore visibility.
+2. In TrailOps: use the suggested change to deactivate the new access key (four-eyes).
+3. Manual: investigate the principal's other credentials.
+
+**Common false positives**
+
+- Very rare; an administrator who rotated a key and then performed a planned trail change.
+
+### C3 - Exposure: security group opened to the internet, then instance launched
+
+The same principal opened a security group to the internet and launched an instance within 30 minutes. This can be an exposed test server or an attacker's host (for example for crypto mining).
+
+**Triage**
+
+1. Which instance type and image were launched? Large or GPU instance types are a warning sign.
+2. Is the opened security group attached to the new instance, and on which ports?
+3. Is the principal expected to launch instances in this account and region?
+
+**Containment**
+
+1. Manual: revoke the open ingress rule.
+2. Manual: snapshot the instance for investigation, then stop it if it is not approved.
+3. In TrailOps: if the principal's access key is suspected, propose a change to deactivate it.
+
+**Common false positives**
+
+- Developers quickly launching a test server (still worth fixing the open rule).
