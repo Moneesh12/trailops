@@ -6,3 +6,15 @@ Dependencies outside the allowed list in CLAUDE.md §2.3 (one-line reason each):
 - `@testing-library/user-event` — realistic user interaction in Vitest component tests.
 - `typescript-eslint`, `@eslint/js`, `eslint-plugin-react-hooks`, `globals` — required to make eslint understand TypeScript/React.
 - `moto[s3,sqs,sns,dynamodb,iam]` extras — moto needs service extras to mock those AWS services.
+
+## Audit seq locking (deviation from CLAUDE.md 4.3)
+`append_audit` serialises writers with `pg_advisory_xact_lock` instead of `SELECT ... FOR UPDATE` on the
+latest row. Reasons: (1) `FOR UPDATE` requires UPDATE privilege and the app role may only INSERT/SELECT on
+`audit_log`; (2) under READ COMMITTED a waiting writer re-reads the stale "latest" row and can pick the same
+`seq`. The advisory lock lives for the transaction, so it is released on commit/rollback and the audit
+row rolls back with the change it records. Verified by the 20-concurrent-writers integration test.
+
+## Application DB role
+Migration `001` creates role `trailops_app` without a password (no secret in git); `tasks.py migrate` sets
+its password from `APP_DB_PASSWORD`. The API and consumer connect as this role. Future migrations must
+`GRANT` on any new tables.

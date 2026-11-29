@@ -28,3 +28,8 @@ Next: Part 2 (chain engine C1–C3). Open: fixtures not yet compared with real Clo
 Chain engine C1–C3 (YAML), event-time windows, out-of-order handling, TTL purge by event-time watermark.
 61 unit tests pass, including 25 random shuffles + reversed order of `scenario_attack.json` (C1 and C2 every time).
 Decision: events with an `errorCode` still count (a denied attempt is still suspicious). Next: Part 3 (database).
+
+### Part 3 — done
+Migration `001_init.sql` (all tables, indexes, CHECKs, audit trigger incl. TRUNCATE, app role `trailops_app` with INSERT/SELECT only on audit_log),
+migration runner, `append_audit`, seed. 12 integration tests pass (audit in same txn / rollback, 20 concurrent writers gap-free, UPDATE/DELETE blocked, ON CONFLICT dedupe).
+Deviation: advisory lock instead of `FOR UPDATE` on the latest audit row (see `docs/decisions.md`). Next: Part 4 (API).

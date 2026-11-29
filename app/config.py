@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     postgres_db: str = "trailops"
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5432
+    app_db_password: str = Field(default="", repr=False)
     jwt_secret: str = Field(default="", repr=False)
     web_origin: str = "http://127.0.0.1:5173"
     seed_analyst1_password: str = Field(default="", repr=False)
@@ -32,8 +33,18 @@ class Settings(BaseSettings):
     spool_dir: str = "var/spool"
 
     @property
+    def app_dsn(self) -> str:
+        """Connection string for the least-privilege application role (audit_log: INSERT/SELECT only)."""
+        if not self.app_db_password:
+            raise RuntimeError("APP_DB_PASSWORD is not set; run `python tasks.py setup`")
+        return (
+            f"host={self.postgres_host} port={self.postgres_port} dbname={self.postgres_db} "
+            f"user=trailops_app password={self.app_db_password}"
+        )
+
+    @property
     def dsn(self) -> str:
-        """libpq connection string (password included; never log this)."""
+        """Owner connection string for migrations/seed (password included; never log this)."""
         return (
             f"host={self.postgres_host} port={self.postgres_port} dbname={self.postgres_db} "
             f"user={self.postgres_user} password={self.postgres_password}"
