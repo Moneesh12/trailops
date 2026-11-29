@@ -60,6 +60,26 @@ export interface IncidentDetail extends Incident {
   completed_by_event_id: string | null;
   /** MITRE ATT&CK techniques mapped to this incident's rule (our mapping). */
   mitre: Technique[];
+  /** Remediations derived from the incident's events (prefill only). */
+  suggested_changes: SuggestedChange[];
+  /** Changes already proposed for this incident. */
+  changes: IncidentChangeRef[];
+}
+
+export interface SuggestedChange {
+  action_type: "deactivate_access_key";
+  target_user: string;
+  target_access_key_id: string;
+  source_event_id: string;
+  reason: string;
+}
+
+export interface IncidentChangeRef {
+  id: number;
+  status: ChangeStatus;
+  target_user: string;
+  target_access_key_id: string;
+  proposed_by: string;
 }
 
 export interface Technique {

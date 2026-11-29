@@ -66,6 +66,9 @@ test("replayed C1 incident -> analyst proposes -> manager approves -> executed -
   await page.getByPlaceholder("e.g. incident:5 or change:2").fill(`change:${changeId}`);
   await page.getByRole("button", { name: "Filter" }).click();
   const audit = page.getByRole("table", { name: "Audit entries" });
+  // Wait for the filtered result (the unfiltered table stays visible until it arrives).
+  await expect(audit.locator("tbody tr")).toHaveCount(3);
+  await expect(audit.locator("tbody tr").filter({ hasText: `change:${changeId}` })).toHaveCount(3);
   await expect(audit.getByRole("row").filter({ hasText: "change.proposed" })).toContainText("analyst1");
   await expect(audit.getByRole("row").filter({ hasText: "change.approved" })).toContainText("manager1");
   await expect(audit.getByRole("row").filter({ hasText: "change.executed" })).toContainText("system");

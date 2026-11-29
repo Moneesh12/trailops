@@ -152,3 +152,25 @@ def test_messages_without_arrival_fields_are_still_accepted(db, tmp_path):
     assert drain(tmp_path, db.app_dsn) == {"inserted": 1}
     with psycopg.connect(db.owner_dsn) as conn:
         assert conn.execute("SELECT arrival_rank FROM incident_events").fetchone() == (None,)
+
+
+def test_suggested_changes_are_stored(db, tmp_path):
+    replay(FIXTURES / "scenario_attack.json", tmp_path)
+    drain(tmp_path, db.app_dsn)
+    with psycopg.connect(db.owner_dsn) as conn:
+        rows = dict(conn.execute("SELECT rule_id, suggested_changes FROM incidents").fetchall())
+    assert rows["R2"] == []
+    for rule in ("R4", "C1", "C2"):
+        (suggestion,) = rows[rule]
+        assert suggestion["target_user"] == "backup-svc"
+        assert suggestion["target_access_key_id"] == "AKIAIOSFODNN7EXAMPLE"
+        assert suggestion["source_event_id"] == "aaaaaaaa-0000-4000-8000-000000000003"
+
+
+def test_message_with_a_bad_suggestion_is_rejected(db, tmp_path):
+    replay(FIXTURES / "single_r4_new_access_key.json", tmp_path)
+    (path,) = tmp_path.glob("*.json")
+    msg = json.loads(path.read_text())
+    msg["suggested_changes"][0]["target_user"] = "x'; DROP TABLE users; --"
+    path.write_text(json.dumps(msg))
+    assert drain(tmp_path, db.app_dsn) == {"rejected": 1}

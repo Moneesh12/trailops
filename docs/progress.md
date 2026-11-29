@@ -35,6 +35,7 @@ Measured: 190 Python tests pass (90 % line coverage of `detector` + `app`), 26 V
 - [x] Part 9 - CI and docs (README run steps verified from a clean clone)
 - [x] Part 10 - Explainable detections (extension)
 - [x] Part 11 - MITRE ATT&CK mapping and coverage (extension)
+- [x] Part 12 - Suggested changes / smart prefill (extension)
 
 ## Log
 
@@ -96,3 +97,10 @@ a unit test fails if it drifts. Incident detail API/screen shows techniques link
 Mappings are my judgement (labelled in the YAML and the document) - worth a human review.
 Also fixed a test-isolation bug: integration tests set the cluster-wide `trailops_app` password to a test value, which broke a running dev stack
 sharing the same Postgres (login 500). Tests now reuse `APP_DB_PASSWORD` when it is configured.
+
+### Part 12 - done (extension, 2026-11-29)
+Parser keeps `responseElements`; `detector/suggestions.py` derives deactivate-access-key suggestions from `CreateAccessKey` events (validated, failed calls skipped);
+optional `suggested_changes` in the message (schema v1); migration `003`; incident detail API returns suggestions plus the incident's existing changes;
+"Use suggestion" pre-fills the Propose-change form. Fixtures `scenario_attack.json` / `single_r4_new_access_key.json` now carry realistic `responseElements`
+(AWS documentation example key ids). 250 Python tests, 38 Vitest, Playwright journey pass.
+Also fixed a race in the Playwright journey: it asserted on the audit table before the filtered result replaced the old one (exposed by a larger local DB).

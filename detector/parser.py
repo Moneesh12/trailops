@@ -77,6 +77,7 @@ def parse_record(record: Any, stats: ParseStats | None = None) -> Event | None:
         user_agent=_as_str(record.get("userAgent")),
         error_code=_as_str(record.get("errorCode")),
         request_parameters=_as_dict(record.get("requestParameters")),
+        response_elements=_as_dict(record.get("responseElements")),
         raw=record,
     )
 

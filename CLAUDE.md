@@ -316,6 +316,15 @@ Tick each box in `docs/progress.md` when its exit check passes.
   committed document is out of date. The incident detail API/screen shows the incident's techniques linking to
   attack.mitre.org. Mappings are our judgement and are labelled as such; no detection-rate claims.
   *Exit:* tests pass; coverage doc generated and checked for drift.
+- [x] **Part 12 — Suggested changes (smart prefill).** The parser keeps `responseElements`. For every
+  `CreateAccessKey` event in an incident the detector derives a suggested change
+  `{action_type: deactivate_access_key, target_user, target_access_key_id, source_event_id, reason}` (user from
+  the response, else request parameters, else the caller; key id from the response; invalid values are dropped).
+  Incident messages carry them as optional `suggested_changes` (still `schema_version: 1`). Migration `003`
+  stores them; the incident detail API returns them plus the changes already proposed for the incident. The
+  "Propose change" form offers "Use suggestion" (fills user, key and a justification; the analyst still reviews
+  and submits; a key that already has a change is marked as such). Server-side validation and four-eyes are
+  unchanged: a suggestion is only a prefill. *Exit:* tests at every layer.
 
 If time runs short, cut in this order: Problems screen polish → C3 → Postman → Vitest breadth.
 Never cut: dedupe, out-of-order chains, four-eyes, audit-in-transaction, remediation allow-list, E2E.

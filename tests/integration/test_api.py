@@ -164,6 +164,31 @@ def test_incident_detail_explains_arrival_order(client, auth, make_incident):
     assert completing["event_name"] == "CreateUser"
 
 
+def test_incident_detail_has_suggestions_and_existing_changes(client, auth, make_incident):
+    iid = make_incident()["C1"]
+    h = auth("analyst1")
+    detail = client.get(f"/api/incidents/{iid}", headers=h).json()
+    (suggestion,) = detail["suggested_changes"]
+    assert suggestion["action_type"] == "deactivate_access_key"
+    assert (suggestion["target_user"], suggestion["target_access_key_id"]) == ("backup-svc", KEY)
+    assert "created by compromised-admin" in suggestion["reason"]
+    assert detail["changes"] == []
+    body = {k: suggestion[k] for k in ("action_type", "target_user", "target_access_key_id")}
+    created = client.post(
+        "/api/changes", json={**body, "incident_id": iid, "justification": suggestion["reason"]}, headers=h
+    )
+    assert created.status_code == 201
+    detail = client.get(f"/api/incidents/{iid}", headers=h).json()
+    assert [(c["id"], c["status"], c["target_access_key_id"]) for c in detail["changes"]] == [
+        (created.json()["id"], "proposed", KEY)
+    ]
+
+
+def test_incident_without_suggestions_returns_empty_list(client, auth, make_incident):
+    iid = make_incident()["R2"]
+    assert client.get(f"/api/incidents/{iid}", headers=auth("analyst1")).json()["suggested_changes"] == []
+
+
 def test_incident_detail_includes_attack_techniques(client, auth, make_incident):
     ids = make_incident()
     detail = client.get(f"/api/incidents/{ids['C1']}", headers=auth("analyst1")).json()

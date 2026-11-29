@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { api } from "../api";
 import { EventTimeline } from "../EventTimeline";
+import { SuggestedChanges } from "../SuggestedChanges";
 import { ErrorBanner, Field, Loading, SeverityBadge, StatusBadge, TechniqueList, formatTime } from "../components";
 import { errorMessage, useLoad } from "../hooks";
 import type { IncidentStatus } from "../types";
@@ -203,6 +204,16 @@ export default function IncidentDetailPage() {
         >
           <h3>Propose change</h3>
           <p className="muted">Action: deactivate access key (never deletes). Needs a second person to approve.</p>
+          <SuggestedChanges
+            suggestions={inc.suggested_changes ?? []}
+            changes={inc.changes ?? []}
+            onUse={(s) => {
+              setTargetUser(s.target_user);
+              setKeyId(s.target_access_key_id);
+              setJustification(s.reason);
+              setNotice(null);
+            }}
+          />
           <Field label="Target IAM user">
             <input value={targetUser} onChange={(e) => setTargetUser(e.target.value)} required />
           </Field>

@@ -29,3 +29,9 @@ its password from `APP_DB_PASSWORD`. The API and consumer connect as this role. 
 still accepts messages without them (tested). Arrival is a property of *this delivery*, so it is not part of `dedupe_key`; when the same
 incident is re-delivered with a different arrival order, `ON CONFLICT DO NOTHING` keeps the first recording.
 Incidents created before migration `002` have NULL arrival data; the UI says "Arrival order was not recorded".
+
+## Part 12: suggestions are data, never actions
+Suggested changes come from CloudTrail `responseElements` (key id) and request/identity fields (user). Values that do not look like an IAM
+user name / access key id are dropped by the detector and rejected by `validate_message` (defence in depth: the consumer rejects such a
+message to the DLQ). The UI only pre-fills the form; the API validates the submitted change as before and four-eyes approval is unchanged.
+Failed `CreateAccessKey` calls (with an `errorCode`) produce no suggestion because no key exists.

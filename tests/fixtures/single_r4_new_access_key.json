@@ -19,7 +19,14 @@
       "requestParameters": {
         "userName": "alice"
       },
-      "responseElements": null,
+      "responseElements": {
+        "accessKey": {
+          "userName": "alice",
+          "accessKeyId": "AKIAI44QH8DHBEXAMPLE",
+          "status": "Active",
+          "createDate": "May 1, 2024, 9:30:00 AM"
+        }
+      },
       "requestID": "req-44444444",
       "eventID": "44444444-0000-4000-8000-000000000001",
       "readOnly": false,

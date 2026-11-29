@@ -104,7 +104,14 @@
       "requestParameters": {
         "userName": "backup-svc"
       },
-      "responseElements": null,
+      "responseElements": {
+        "accessKey": {
+          "userName": "backup-svc",
+          "accessKeyId": "AKIAIOSFODNN7EXAMPLE",
+          "status": "Active",
+          "createDate": "May 2, 2024, 10:10:00 AM"
+        }
+      },
       "requestID": "req-aaaaaaaa",
       "eventID": "aaaaaaaa-0000-4000-8000-000000000003",
       "readOnly": false,

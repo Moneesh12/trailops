@@ -85,3 +85,7 @@ th { background: #eef1f6; font-size: 0.8rem; text-transform: uppercase; letter-s
 
 .techniques { list-style: none; margin: 0; padding: 0; }
 .techniques li { margin: 0 0 0.15rem; }
+
+.suggestions ul { list-style: none; padding: 0; margin: 0 0 0.75rem; }
+.suggestions li { background: #f0f9ff; border: 1px solid #b9e6fe; border-radius: 6px; padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; }
+.suggestions li button { margin-top: 0.35rem; }

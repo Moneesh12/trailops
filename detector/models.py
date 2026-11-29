@@ -41,6 +41,7 @@ class Event:
     user_agent: str = ""
     error_code: str = ""
     request_parameters: dict[str, Any] = field(default_factory=dict)
+    response_elements: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
     # Sortable key for when the detector *received* the event (set by Detector.process_event).
     arrival: str = field(default="", compare=False)
@@ -79,6 +80,7 @@ class IncidentMessage:
     events: tuple[dict[str, str], ...]
     schema_version: int = SCHEMA_VERSION
     completed_by_event_id: str = ""
+    suggested_changes: tuple[dict[str, str], ...] = ()
 
     @property
     def dedupe_key(self) -> str:
@@ -99,6 +101,11 @@ class IncidentMessage:
             "last_event_time": self.last_event_time,
             "events": list(self.events),
             **({"completed_by_event_id": self.completed_by_event_id} if self.completed_by_event_id else {}),
+            **(
+                {"suggested_changes": [dict(s) for s in self.suggested_changes]}
+                if self.suggested_changes
+                else {}
+            ),
         }
 
 
@@ -150,6 +157,12 @@ def validate_message(data: Any) -> dict[str, Any]:
         not isinstance(completed_by, str) or completed_by not in {ev["event_id"] for ev in events}
     ):
         raise InvalidMessageError("completed_by_event_id must name one of the incident's events")
+    if "suggested_changes" in data:
+        from detector.suggestions import validate_suggestions
+
+        problem = validate_suggestions(data["suggested_changes"], {ev["event_id"] for ev in events})
+        if problem:
+            raise InvalidMessageError(problem)
     for key in ("first_event_time", "last_event_time"):
         value = data.get(key)
         if not isinstance(value, str):

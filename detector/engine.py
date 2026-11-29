@@ -12,6 +12,7 @@ from detector.chains import ChainEngine
 from detector.models import Event, IncidentMessage, format_time
 from detector.ports import ChainStore, DedupeStore, IncidentSink, Notifier
 from detector.rules import SingleRule
+from detector.suggestions import suggest_changes
 
 log = logging.getLogger("trailops.engine")
 
@@ -42,6 +43,7 @@ def single_incident(rule: SingleRule, event: Event) -> IncidentMessage:
         window_start=when,
         events=({**event.summary(), "arrival_rank": 1},),
         completed_by_event_id=event.event_id,
+        suggested_changes=suggest_changes([event]),
     )
 
 

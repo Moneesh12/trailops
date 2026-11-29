@@ -219,3 +219,10 @@ def test_chain_store_keeps_arrival_order_across_round_trip(chain_table, dynamodb
     store.add(replace(make_event("CreateUser", 0), arrival="00000000000000000002-000000001"), 3600)
     (event,) = store.events_for(ADMIN)
     assert event.arrival == "00000000000000000002-000000001"
+
+
+def test_chain_store_keeps_response_elements(chain_table, dynamodb):
+    store = DynamoChainStore(chain_table, dynamodb)
+    response = {"accessKey": {"userName": "backup-svc", "accessKeyId": "AKIAIOSFODNN7EXAMPLE"}}
+    store.add(make_event("CreateAccessKey", 0, response_elements=response), 3600)
+    assert store.events_for(ADMIN)[0].response_elements == response

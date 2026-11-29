@@ -79,8 +79,24 @@ def get_incident(incident_id: int, request: Request, _: CurrentUser = Depends(cu
             problem = conn.execute(
                 "SELECT id, title, status FROM problems WHERE id = %s", (incident["problem_id"],)
             ).fetchone()
+        extra = conn.execute(
+            "SELECT suggested_changes FROM incidents WHERE id = %s", (incident_id,)
+        ).fetchone()
+        changes = conn.execute(
+            "SELECT c.id, c.status, c.target_user, c.target_access_key_id, u.username AS proposed_by "
+            "FROM changes c JOIN users u ON u.id = c.proposed_by WHERE c.incident_id = %s ORDER BY c.id",
+            (incident_id,),
+        ).fetchall()
     mitre = techniques_for(incident["rule_id"])
-    return {**incident, "events": events, "notes": notes, "problem": problem, "mitre": mitre}
+    return {
+        **incident,
+        "events": events,
+        "notes": notes,
+        "problem": problem,
+        "mitre": mitre,
+        "suggested_changes": extra["suggested_changes"],
+        "changes": changes,
+    }
 
 
 @router.post("/{incident_id}/status")

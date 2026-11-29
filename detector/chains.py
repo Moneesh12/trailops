@@ -24,6 +24,7 @@ from detector.rules import (
     parse_condition,
     parse_mitre,
 )
+from detector.suggestions import suggest_changes
 
 log = logging.getLogger("trailops.chains")
 
@@ -148,6 +149,7 @@ def chain_incident(chain: ChainRule, seq: list[Event], completed_by: str = "") -
             {**e.summary(), **({"arrival_rank": ranks[e.event_id]} if ranks else {})} for e in ordered
         ),
         completed_by_event_id=completed_by,
+        suggested_changes=suggest_changes(ordered),
     )
 
 

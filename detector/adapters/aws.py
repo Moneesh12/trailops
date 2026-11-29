@@ -83,6 +83,7 @@ def _event_to_json(event: Event) -> str:
             "user_agent": event.user_agent,
             "error_code": event.error_code,
             "request_parameters": event.request_parameters,
+            "response_elements": event.response_elements,
             "arrival": event.arrival,
         }
     )
