@@ -6,16 +6,17 @@ import { ApiError } from "../api";
 import { incident, page, renderWithRouter } from "../test-utils";
 import IncidentsPage from "./IncidentsPage";
 
-const listIncidents = vi.hoisted(() => vi.fn());
+const { listIncidents, slaSummary } = vi.hoisted(() => ({ listIncidents: vi.fn(), slaSummary: vi.fn() }));
 
 vi.mock("../api", async (importOriginal) => {
   const original = await importOriginal<typeof import("../api")>();
-  return { ...original, api: { ...original.api, listIncidents } };
+  return { ...original, api: { ...original.api, listIncidents, slaSummary } };
 });
 
 describe("IncidentsPage", () => {
   beforeEach(() => {
     listIncidents.mockReset();
+    slaSummary.mockReset().mockRejectedValue(new ApiError(500, "internal_error", "boom"));
   });
 
   it("lists incidents with severity badges and links", async () => {
@@ -62,5 +63,28 @@ describe("IncidentsPage", () => {
     listIncidents.mockRejectedValue(new ApiError(500, "internal_error", "internal server error"));
     renderWithRouter(<IncidentsPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent("internal server error");
+  });
+
+  it("shows the SLA badge per incident and the summary line", async () => {
+    const metric = { target_minutes: 15, due_at: "2024-05-02T10:15:00Z", done_at: null, elapsed_seconds: 1200 };
+    listIncidents.mockResolvedValue(
+      page([incident({ sla: { acknowledge: { ...metric, status: "breached" }, resolve: { ...metric, status: "on_track" } } })]),
+    );
+    const counts = { met: 0, breached: 1, at_risk: 0, on_track: 0, median_minutes: null };
+    slaSummary.mockReset().mockResolvedValue({
+      targets: { acknowledge_minutes: {}, resolve_minutes: {} },
+      groups: { all: { incidents: 1, acknowledge: counts, resolve: { ...counts, breached: 0, on_track: 1 } } },
+    });
+    renderWithRouter(<IncidentsPage />);
+    expect(await screen.findByText("ack breached")).toHaveClass("sla-breached");
+    expect(await screen.findByTestId("sla-summary")).toHaveTextContent("1 breached");
+  });
+
+  it("still shows the table when the SLA summary fails", async () => {
+    listIncidents.mockResolvedValue(page([incident()]));
+    renderWithRouter(<IncidentsPage />);
+    expect(await screen.findByRole("link", { name: /Privilege/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("sla-summary")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

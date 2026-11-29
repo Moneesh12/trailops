@@ -62,6 +62,11 @@ The incident screen links each incident's techniques to attack.mitre.org.
 `responseElements` and suggests "deactivate this key". On the incident screen *Use suggestion* fills the Propose-change form (user, key,
 justification with the evidence); the analyst still reviews and submits, and a second person must approve. Keys that already have an open change are marked.
 
+**ITIL SLA tracking** — per-severity targets for *time to acknowledge* and *time to resolve* (`trailops.yaml`, our own lab
+targets). Timings are derived from the **audit log** (view `incident_timings`), so they cannot drift from what actually happened; a reopen
+restarts the resolve clock. Each incident is `on track`, `at risk` (75 % of the target used), `met` or `breached`; the Incidents screen shows an
+SLA column and a one-line summary (breaches, risks, median times), the detail screen shows due times. `GET /api/incidents/metrics` returns the numbers.
+
 **Detection** — single-event rules R1–R5 and attack chains C1–C3 are YAML (`detector/rules/`). Chains are evaluated by *event time* and
 tolerate out-of-order delivery (a late event still completes a chain); a replay never creates duplicate incidents (event-id dedupe in the
 detector, `ON CONFLICT (dedupe_key) DO NOTHING` in the database).
@@ -109,7 +114,7 @@ The journey to try: open the **C1 – Privilege escalation** incident → *Propo
 | E2E | `web/playwright` | one main journey |
 | API | `postman/` | newman collection incl. forbidden self-approval |
 
-Measured on 2026-11-29 (`pytest tests`): 250 passed. Web: 38 Vitest tests.
+Measured on 2026-11-30 (`pytest tests`): 274 passed. Web: 53 Vitest tests.
 Coverage numbers are reported by CI; they are not targets.
 
 ## Repository layout

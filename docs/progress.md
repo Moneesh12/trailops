@@ -36,6 +36,7 @@ Measured: 190 Python tests pass (90 % line coverage of `detector` + `app`), 26 V
 - [x] Part 10 - Explainable detections (extension)
 - [x] Part 11 - MITRE ATT&CK mapping and coverage (extension)
 - [x] Part 12 - Suggested changes / smart prefill (extension)
+- [x] Part 13 - ITIL SLA metrics (extension)
 
 ## Log
 
@@ -104,3 +105,9 @@ optional `suggested_changes` in the message (schema v1); migration `003`; incide
 "Use suggestion" pre-fills the Propose-change form. Fixtures `scenario_attack.json` / `single_r4_new_access_key.json` now carry realistic `responseElements`
 (AWS documentation example key ids). 250 Python tests, 38 Vitest, Playwright journey pass.
 Also fixed a race in the Playwright journey: it asserted on the audit table before the filtered result replaced the old one (exposed by a larger local DB).
+
+### Part 13 - done (extension, 2026-11-30)
+SLA targets per severity in `trailops.yaml` (validated); view `incident_timings` (migration `004`) derives acknowledge/resolve times from the audit log;
+`app/sla.py` evaluates met / breached / at risk / on track; incidents list + detail carry `sla`; `GET /api/incidents/metrics` gives counts and medians per severity;
+Incidents screen has an SLA column + summary line, detail screen shows due times and time left. 274 Python tests, 53 Vitest, Playwright and newman (36/36) pass.
+Live check: the local demo incidents (never acknowledged) show as breached, as expected.

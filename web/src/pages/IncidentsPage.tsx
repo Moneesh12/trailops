@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { ErrorBanner, Loading, Pager, SeverityBadge, StatusBadge, formatTime } from "../components";
 import { useLoad } from "../hooks";
+import { SlaBadge, SlaSummaryLine } from "../Sla";
 import type { IncidentStatus, Severity } from "../types";
 
 const STATUSES: IncidentStatus[] = ["new", "investigating", "resolved", "closed"];
@@ -17,6 +18,8 @@ export default function IncidentsPage() {
     () => api.listIncidents({ status, severity, page }),
     `${status}|${severity}|${page}`,
   );
+  // The summary is extra information: if it fails, the table still works.
+  const summary = useLoad(() => api.slaSummary(), "sla");
 
   return (
     <section>
@@ -57,6 +60,7 @@ export default function IncidentsPage() {
           </select>
         </label>
       </div>
+      {summary.data && <SlaSummaryLine summary={summary.data} />}
       <ErrorBanner message={error} />
       <Loading loading={loading && !data} />
       {data && (
@@ -70,6 +74,7 @@ export default function IncidentsPage() {
                 <th>Title</th>
                 <th>Principal</th>
                 <th>Status</th>
+                <th>SLA</th>
                 <th>Assignee</th>
                 <th>Created</th>
               </tr>
@@ -77,7 +82,7 @@ export default function IncidentsPage() {
             <tbody>
               {data.items.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="muted">
+                  <td colSpan={9} className="muted">
                     No incidents match these filters.
                   </td>
                 </tr>
@@ -95,6 +100,9 @@ export default function IncidentsPage() {
                   <td className="mono small">{inc.principal_arn.split("/").pop() || inc.principal_arn}</td>
                   <td>
                     <StatusBadge status={inc.status} />
+                  </td>
+                  <td>
+                    <SlaBadge sla={inc.sla} />
                   </td>
                   <td>{inc.assignee ?? "—"}</td>
                   <td>{formatTime(inc.created_at)}</td>

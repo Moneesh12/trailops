@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -10,6 +11,7 @@ from app.api.deps import CurrentUser, current_user, db, paging
 from app.api.errors import ApiError, not_found
 from app.api.schemas import AssignBody, IncidentStatus, LinkProblemBody, NoteBody, Severity, StatusBody
 from app.db.audit import append_audit
+from app.sla import incident_sla, summarize
 from app.workflows import InvalidTransitionError, check_transition
 from detector.coverage import techniques_for
 
@@ -18,9 +20,15 @@ router = APIRouter(prefix="/incidents", tags=["incidents"])
 _SELECT = (
     "SELECT i.id, i.rule_id, i.rule_type, i.severity, i.title, i.principal_arn, i.account_id, i.region, "
     "i.first_event_time, i.last_event_time, i.status, u.username AS assignee, i.problem_id, "
-    "i.created_at, i.updated_at, i.completed_by_event_id "
-    "FROM incidents i LEFT JOIN users u ON u.id = i.assignee"
+    "i.created_at, i.updated_at, i.completed_by_event_id, t.acknowledged_at, t.resolved_at "
+    "FROM incidents i LEFT JOIN users u ON u.id = i.assignee "
+    "LEFT JOIN incident_timings t ON t.incident_id = i.id"
 )
+
+
+def _present(request: Request, row: dict) -> dict:
+    """Add the SLA evaluation (computed now, from audit-derived timings)."""
+    return {**row, "sla": incident_sla(row, request.app.state.sla_targets, datetime.now(UTC))}
 
 
 @router.get("")
@@ -49,21 +57,37 @@ def list_incidents(
             f"{_SELECT}{clause} ORDER BY i.created_at DESC, i.id DESC LIMIT %s OFFSET %s",  # noqa: S608
             [*params, limit, offset],
         ).fetchall()
-    return {"items": items, "page": page, "page_size": page_size, "total": total}
+    return {
+        "items": [_present(request, r) for r in items],
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+    }
 
 
-def _load(conn: Any, incident_id: int) -> dict:
+def _load(conn: Any, incident_id: int, request: Request) -> dict:
     row = conn.execute(f"{_SELECT} WHERE i.id = %s", (incident_id,)).fetchone()  # noqa: S608
     if row is None:
         raise not_found("incident")
-    return row
+    return _present(request, row)
+
+
+@router.get("/metrics")
+def sla_metrics(request: Request, _: CurrentUser = Depends(current_user)) -> dict:
+    """SLA counts and median times per severity, for all incidents (computed from the audit log)."""
+    with db(request) as conn:
+        rows = conn.execute(
+            "SELECT i.severity, i.created_at, t.acknowledged_at, t.resolved_at "
+            "FROM incidents i JOIN incident_timings t ON t.incident_id = i.id"
+        ).fetchall()
+    return summarize(rows, request.app.state.sla_targets, datetime.now(UTC))
 
 
 @router.get("/{incident_id}")
 def get_incident(incident_id: int, request: Request, _: CurrentUser = Depends(current_user)) -> dict:
     """Incident with its events, notes and linked problem."""
     with db(request) as conn:
-        incident = _load(conn, incident_id)
+        incident = _load(conn, incident_id, request)
         events = conn.execute(
             "SELECT event_id, event_time, event_name, event_source, source_ip, user_agent, arrival_rank "
             "FROM incident_events WHERE incident_id = %s ORDER BY event_time, id",
@@ -120,7 +144,7 @@ def change_status(
             conn, user.username, "incident.status_changed", f"incident:{incident_id}",
             {"status": old}, {"status": body.status}, body.reason,
         )  # fmt: skip
-        return _load(conn, incident_id)
+        return _load(conn, incident_id, request)
 
 
 @router.post("/{incident_id}/notes", status_code=201)
@@ -128,7 +152,7 @@ def add_note(
     incident_id: int, body: NoteBody, request: Request, user: CurrentUser = Depends(current_user)
 ) -> dict:
     with db(request) as conn:
-        _load(conn, incident_id)
+        _load(conn, incident_id, request)
         note = conn.execute(
             "INSERT INTO incident_notes (incident_id, author, body) VALUES (%s, %s, %s) "
             "RETURNING id, body, created_at",
@@ -166,7 +190,7 @@ def assign(
             conn, user.username, "incident.assigned", f"incident:{incident_id}",
             {"assignee": current["assignee"]}, {"assignee": target["username"]}, "assignment",
         )  # fmt: skip
-        return _load(conn, incident_id)
+        return _load(conn, incident_id, request)
 
 
 @router.post("/{incident_id}/problem")
@@ -189,4 +213,4 @@ def link_problem(
             conn, user.username, "incident.problem_linked", f"incident:{incident_id}",
             {"problem_id": current["problem_id"]}, {"problem_id": body.problem_id}, "linked to problem",
         )  # fmt: skip
-        return _load(conn, incident_id)
+        return _load(conn, incident_id, request)

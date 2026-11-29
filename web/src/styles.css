@@ -89,3 +89,9 @@ th { background: #eef1f6; font-size: 0.8rem; text-transform: uppercase; letter-s
 .suggestions ul { list-style: none; padding: 0; margin: 0 0 0.75rem; }
 .suggestions li { background: #f0f9ff; border: 1px solid #b9e6fe; border-radius: 6px; padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; }
 .suggestions li button { margin-top: 0.35rem; }
+
+.sla-met { background: #dff3e3; color: #14532d; }
+.sla-on_track { background: #e4e7ec; color: #344054; }
+.sla-at_risk { background: #fff3c4; color: #6b5200; }
+.sla-breached { background: #fde0e0; color: #8a1111; }
+.sla-summary { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0 0 1rem; }

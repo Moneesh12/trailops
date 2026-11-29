@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { api } from "../api";
 import { EventTimeline } from "../EventTimeline";
+import { SlaLine } from "../Sla";
 import { SuggestedChanges } from "../SuggestedChanges";
 import { ErrorBanner, Field, Loading, SeverityBadge, StatusBadge, TechniqueList, formatTime } from "../components";
 import { errorMessage, useLoad } from "../hooks";
@@ -76,6 +77,18 @@ export default function IncidentDetailPage() {
         </dd>
         <dt>Assignee</dt>
         <dd>{inc.assignee ?? "unassigned"}</dd>
+        {inc.sla && (
+          <>
+            <dt>SLA acknowledge</dt>
+            <dd>
+              <SlaLine name="acknowledge" metric={inc.sla.acknowledge} />
+            </dd>
+            <dt>SLA resolve</dt>
+            <dd>
+              <SlaLine name="resolve" metric={inc.sla.resolve} />
+            </dd>
+          </>
+        )}
         <dt>MITRE ATT&amp;CK</dt>
         <dd>
           <TechniqueList techniques={inc.mitre ?? []} />

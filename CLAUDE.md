@@ -325,6 +325,14 @@ Tick each box in `docs/progress.md` when its exit check passes.
   "Propose change" form offers "Use suggestion" (fills user, key and a justification; the analyst still reviews
   and submits; a key that already has a change is marked as such). Server-side validation and four-eyes are
   unchanged: a suggestion is only a prefill. *Exit:* tests at every layer.
+- [x] **Part 13 — ITIL SLA metrics.** Per-severity targets in `trailops.yaml` (`sla.acknowledge_minutes`,
+  `sla.resolve_minutes`; validated). Timings come from the **audit log** (the source of truth) through a view
+  `incident_timings` (migration `004`): acknowledged = first transition out of `new`; resolved = latest transition
+  to `resolved` while the incident is `resolved`/`closed` (a reopen restarts the clock). Each incident gets an SLA
+  status per metric: `met`, `breached`, `at_risk` (≥ 75 % of the target used, still open) or `on_track`. The
+  incidents list and detail API include it; `GET /api/incidents/metrics` returns counts and median times per
+  severity. The Incidents screen shows an SLA column and a one-line summary; the detail screen shows due times.
+  No new screens (non-goal: dashboards). Targets are our choice, labelled as such. *Exit:* tests at every layer.
 
 If time runs short, cut in this order: Problems screen polish → C3 → Postman → Vitest breadth.
 Never cut: dedupe, out-of-order chains, four-eyes, audit-in-transaction, remediation allow-list, E2E.

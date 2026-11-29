@@ -11,6 +11,7 @@ import type {
   ProblemStatus,
   ProposeChangeInput,
   Severity,
+  SlaSummary,
   User,
 } from "./types";
 
@@ -97,6 +98,7 @@ export const api = {
   listIncidents: (q: { status?: IncidentStatus | ""; severity?: Severity | ""; page?: number }) =>
     request<Page<Incident>>("/incidents", { query: q }),
   getIncident: (id: number) => request<IncidentDetail>(`/incidents/${id}`),
+  slaSummary: () => request<SlaSummary>("/incidents/metrics"),
   changeIncidentStatus: (id: number, status: IncidentStatus, reason: string) =>
     request<Incident>(`/incidents/${id}/status`, { method: "POST", body: { status, reason } }),
   addNote: (id: number, body: string) =>

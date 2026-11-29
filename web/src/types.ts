@@ -32,6 +32,34 @@ export interface Incident {
   problem_id: number | null;
   created_at: string;
   updated_at: string;
+  /** ITIL SLA evaluation (computed by the API from the audit log). */
+  sla?: IncidentSla;
+}
+
+export interface SlaMetric {
+  status: "met" | "breached" | "at_risk" | "on_track";
+  target_minutes: number;
+  due_at: string;
+  done_at: string | null;
+  elapsed_seconds: number;
+}
+
+export interface IncidentSla {
+  acknowledge: SlaMetric;
+  resolve: SlaMetric;
+}
+
+interface SlaCounts {
+  met: number;
+  breached: number;
+  at_risk: number;
+  on_track: number;
+  median_minutes: number | null;
+}
+
+export interface SlaSummary {
+  targets: { acknowledge_minutes: Record<Severity, number>; resolve_minutes: Record<Severity, number> };
+  groups: Record<Severity | "all", { incidents: number; acknowledge: SlaCounts; resolve: SlaCounts }>;
 }
 
 export interface IncidentEvent {

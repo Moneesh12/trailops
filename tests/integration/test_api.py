@@ -474,3 +474,75 @@ def test_sql_injection_cannot_drop_tables(client, auth):
     auth("analyst1")
     with psycopg.connect(client.db.owner_dsn) as conn:
         assert conn.execute("SELECT count(*) FROM users").fetchone()[0] == 4
+
+
+# ------------------------------------------------------------------ SLA (Part 13)
+def _age(db, incident_id: int, minutes: int) -> None:
+    """Make the incident look ``minutes`` old (owner connection; audit rows are not touched)."""
+    with psycopg.connect(db.owner_dsn) as conn:
+        conn.execute(
+            "UPDATE incidents SET created_at = now() - make_interval(mins => %s) WHERE id = %s",
+            (minutes, incident_id),
+        )
+
+
+def test_new_incident_sla_is_on_track(client, auth, make_incident):
+    iid = make_incident()["C1"]  # critical: acknowledge 15 min, resolve 240 min
+    sla = client.get(f"/api/incidents/{iid}", headers=auth("analyst1")).json()["sla"]
+    assert sla["acknowledge"]["status"] == "on_track" and sla["acknowledge"]["target_minutes"] == 15
+    assert sla["resolve"]["status"] == "on_track" and sla["resolve"]["done_at"] is None
+    listed = client.get("/api/incidents", headers=auth("analyst1")).json()["items"]
+    assert all("sla" in i for i in listed)
+
+
+def test_sla_breach_at_risk_and_met_from_audit(client, auth, make_incident):
+    ids = make_incident()
+    h = auth("analyst1")
+    _age(client.db, ids["C1"], 20)  # never acknowledged, 20 min > 15 -> breached
+    _age(client.db, ids["R4"], 200)  # medium: 200 of 240 min used (83 %) -> at risk
+    c1 = client.get(f"/api/incidents/{ids['C1']}", headers=h).json()["sla"]
+    r4 = client.get(f"/api/incidents/{ids['R4']}", headers=h).json()["sla"]
+    assert c1["acknowledge"]["status"] == "breached"
+    assert r4["acknowledge"]["status"] == "at_risk"
+    client.post(
+        f"/api/incidents/{ids['R4']}/status", json={"status": "investigating", "reason": "t"}, headers=h
+    )
+    sla = client.get(f"/api/incidents/{ids['R4']}", headers=h).json()["sla"]
+    assert sla["acknowledge"]["status"] == "met" and sla["acknowledge"]["done_at"] is not None
+
+
+def test_reopen_restarts_the_resolve_clock(client, auth, make_incident):
+    iid = make_incident()["R2"]
+    h = auth("analyst1")
+    url = f"/api/incidents/{iid}/status"
+    for status in ("investigating", "resolved"):
+        client.post(url, json={"status": status, "reason": status}, headers=h)
+    assert client.get(f"/api/incidents/{iid}", headers=h).json()["sla"]["resolve"]["status"] == "met"
+    client.post(url, json={"status": "investigating", "reason": "reopen"}, headers=h)
+    sla = client.get(f"/api/incidents/{iid}", headers=h).json()["sla"]
+    assert sla["resolve"]["done_at"] is None and sla["resolve"]["status"] == "on_track"
+    client.post(url, json={"status": "resolved", "reason": "again"}, headers=h)
+    client.post(url, json={"status": "closed", "reason": "done"}, headers=h)
+    sla = client.get(f"/api/incidents/{iid}", headers=h).json()["sla"]
+    assert sla["resolve"]["status"] == "met" and sla["resolve"]["done_at"] is not None
+
+
+def test_sla_metrics_endpoint(client, auth, make_incident):
+    ids = make_incident()  # 3 critical (R2, C1, C2) + 1 medium (R4)
+    h = auth("analyst1")
+    _age(client.db, ids["C2"], 30)
+    client.post(
+        f"/api/incidents/{ids['C1']}/status", json={"status": "investigating", "reason": "t"}, headers=h
+    )
+    data = client.get("/api/incidents/metrics", headers=h).json()
+    crit = data["groups"]["critical"]
+    assert crit["incidents"] == 3
+    assert crit["acknowledge"]["met"] == 1 and crit["acknowledge"]["breached"] == 1
+    assert crit["acknowledge"]["on_track"] + crit["acknowledge"]["at_risk"] == 1
+    assert crit["acknowledge"]["median_minutes"] is not None
+    assert data["groups"]["all"]["incidents"] == 4
+    assert data["targets"]["resolve_minutes"]["critical"] == 240
+
+
+def test_sla_metrics_require_auth(client):
+    assert_error(client.get("/api/incidents/metrics"), 401, "unauthorized")

@@ -35,3 +35,10 @@ Suggested changes come from CloudTrail `responseElements` (key id) and request/i
 user name / access key id are dropped by the detector and rejected by `validate_message` (defence in depth: the consumer rejects such a
 message to the DLQ). The UI only pre-fills the form; the API validates the submitted change as before and four-eyes approval is unchanged.
 Failed `CreateAccessKey` calls (with an `errorCode`) produce no suggestion because no key exists.
+
+## Part 13: SLA timings come from the audit log
+`acknowledged_at` / `resolved_at` are computed by the view `incident_timings` from `incident.status_changed` audit entries instead of being
+stored as extra columns, so the numbers always agree with the tamper-resistant record. Acknowledge = first move out of `new` (assignment alone
+does not count). Resolve = latest move to `resolved` while the incident is resolved/closed; a reopen clears it. The SLA clock starts at
+`incidents.created_at` (when the incident was logged), not at the CloudTrail event time. Targets in `trailops.yaml` are our own lab choice.
+Summary numbers are computed in Python over all incidents (fine at lab scale; would move to SQL for large volumes).
