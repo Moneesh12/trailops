@@ -2,18 +2,77 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api import audit, auth, changes, incidents, problems
+from app.api.errors import install_error_handlers
+from app.api.security import LoginRateLimiter, SecurityHeadersMiddleware
+from app.config import Settings, get_settings
+from app.logging_utils import configure_logging
+from app.remediation import FakeRemediator
+
+MIN_SECRET_LENGTH = 32
 
 
-def create_app() -> FastAPI:
-    """Build the FastAPI app (extended in Part 4)."""
-    app = FastAPI(title="TrailOps", docs_url="/api/docs", openapi_url="/api/openapi.json")
+def create_app(
+    settings: Settings | None = None,
+    remediator: object | None = None,
+    dsn: str | None = None,
+    limiter: LoginRateLimiter | None = None,
+) -> FastAPI:
+    """Build the app. ``dsn``/``remediator``/``limiter`` can be injected (tests, aws mode)."""
+    settings = settings or get_settings()
+    if len(settings.jwt_secret) < MIN_SECRET_LENGTH:
+        raise RuntimeError(f"JWT_SECRET must be at least {MIN_SECRET_LENGTH} characters")
+    local = settings.trailops_mode == "local"
+    app = FastAPI(
+        title="TrailOps",
+        docs_url="/api/docs" if local else None,
+        redoc_url=None,
+        openapi_url="/api/openapi.json" if local else None,
+    )
+    app.state.settings = settings
+    app.state.dsn = dsn or settings.app_dsn
+    app.state.remediator = remediator if remediator is not None else _default_remediator(settings)
+    app.state.limiter = limiter or LoginRateLimiter()
 
-    @app.get("/api/health")
+    app.add_middleware(SecurityHeadersMiddleware, docs_enabled=local)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.web_origin],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+    install_error_handlers(app)
+
+    api = APIRouter(prefix="/api")
+
+    @api.get("/health", tags=["health"])
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    for module in (auth, incidents, problems, changes, audit):
+        api.include_router(module.router)
+    app.include_router(api)
     return app
 
 
-app = create_app()
+def _default_remediator(settings: Settings) -> object:
+    if settings.trailops_mode == "local":
+        return FakeRemediator()
+    raise RuntimeError("aws mode remediator is wired in Part 8")
+
+
+def build_default_app() -> FastAPI:
+    """Entry point for uvicorn (``app.main:app``)."""
+    configure_logging()
+    return create_app()
+
+
+def __getattr__(name: str) -> FastAPI:  # lazy module attribute so importing app.main needs no env
+    if name == "app":
+        instance = build_default_app()
+        globals()["app"] = instance
+        return instance
+    raise AttributeError(name)

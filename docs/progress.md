@@ -33,3 +33,11 @@ Decision: events with an `errorCode` still count (a denied attempt is still susp
 Migration `001_init.sql` (all tables, indexes, CHECKs, audit trigger incl. TRUNCATE, app role `trailops_app` with INSERT/SELECT only on audit_log),
 migration runner, `append_audit`, seed. 12 integration tests pass (audit in same txn / rollback, 20 concurrent writers gap-free, UPDATE/DELETE blocked, ON CONFLICT dedupe).
 Deviation: advisory lock instead of `FOR UPDATE` on the latest audit row (see `docs/decisions.md`). Next: Part 4 (API).
+
+### Part 4 — done
+FastAPI app: JWT auth (30 min), incidents/problems/changes/audit endpoints, server-side state machines (409), four-eyes
+(403 `four_eyes_violation`), single error shape, CORS to web origin, security headers, in-memory login rate limit, docs only in local mode,
+log redaction. Approval commits first, then the Remediator runs; result stored and audited (`executed`/`failed`).
+135 tests pass (94 unit + 41 integration incl. 29 API tests). Live check: login against the container works.
+Note: Starlette TestClient prints a deprecation warning about `httpx2` (not an allowed dependency) - ignored.
+Next: Part 5 (consumer + local pipeline).

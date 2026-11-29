@@ -19,3 +19,6 @@ markers = [
   "moto: AWS mock tests",
 ]
 addopts = "-ra"
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query"]

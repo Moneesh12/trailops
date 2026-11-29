@@ -73,3 +73,90 @@ def db(pg_settings: Settings, template_db: str) -> Iterator[TestDb]:
     )
     with psycopg.connect(admin, autocommit=True) as conn:
         conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+# ----------------------------------------------------------------------------- API fixtures
+PASSWORDS = {
+    "analyst1": "pw-analyst1",
+    "analyst2": "pw-analyst2",
+    "manager1": "pw-manager1",
+    "manager2": "pw-manager2",
+}
+ROLES = {"analyst1": "analyst", "analyst2": "analyst", "manager1": "manager", "manager2": "manager"}
+TEST_JWT_SECRET = "test-jwt-secret-0123456789-abcdefghij"
+
+
+@pytest.fixture(scope="session")
+def password_hashes() -> dict[str, str]:
+    from tests.pw import hash_password_for_tests
+
+    return {u: hash_password_for_tests(p) for u, p in PASSWORDS.items()}
+
+
+@pytest.fixture
+def seeded(db: TestDb, password_hashes: dict[str, str]) -> TestDb:
+    with psycopg.connect(db.owner_dsn) as conn:
+        for username, hashed in password_hashes.items():
+            conn.execute(
+                "INSERT INTO users (username, role, password_hash) VALUES (%s, %s, %s)",
+                (username, ROLES[username], hashed),
+            )
+    return db
+
+
+@pytest.fixture
+def remediator():
+    from app.remediation import FakeRemediator
+
+    return FakeRemediator()
+
+
+@pytest.fixture
+def client(seeded: TestDb, remediator):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    settings = Settings(
+        jwt_secret=TEST_JWT_SECRET,
+        trailops_mode="local",
+        app_db_password="unused",
+        web_origin="http://127.0.0.1:5173",
+    )
+    app = create_app(settings=settings, dsn=seeded.app_dsn, remediator=remediator)
+    with TestClient(app) as test_client:
+        test_client.db = seeded  # type: ignore[attr-defined]
+        yield test_client
+
+
+@pytest.fixture
+def auth(client):
+    """auth("manager1") -> Authorization headers for that seeded user."""
+
+    def _auth(username: str) -> dict[str, str]:
+        resp = client.post("/api/auth/login", json={"username": username, "password": PASSWORDS[username]})
+        assert resp.status_code == 200, resp.text
+        return {"Authorization": f"Bearer {resp.json()['access_token']}"}
+
+    return _auth
+
+
+@pytest.fixture
+def make_incident(client):
+    """make_incident(fixture_name) -> list of created incident ids, using the real detector."""
+    from app.incident_store import insert_incident
+    from detector.parser import parse_file
+    from tests.conftest import FIXTURES
+    from tests.unit.helpers import make_detector
+
+    def _make(fixture: str = "scenario_attack.json") -> dict[str, int]:
+        messages = make_detector().process_events(parse_file(FIXTURES / fixture))
+        ids: dict[str, int] = {}
+        with psycopg.connect(client.db.app_dsn, row_factory=__import__("psycopg").rows.dict_row) as conn:
+            for msg in messages:
+                new_id = insert_incident(conn, msg.to_dict())
+                if new_id is not None:
+                    ids[msg.rule_id] = new_id
+        return ids
+
+    return _make
