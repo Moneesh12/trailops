@@ -195,10 +195,17 @@ def cmd_scan(_: argparse.Namespace) -> None:
 
 
 def cmd_demo_local(_: argparse.Namespace) -> None:
-    """Bring the stack up, replay the attack scenario, show the incidents via the API."""
+    """Bring the stack up, replay the attack scenario twice, show incidents via the API."""
     cmd_up(argparse.Namespace())
-    run([py(), "-m", "detector.replay", "tests/fixtures/scenario_attack.json"], env=app_env())
-    run([py(), "-m", "app.demo_check"], env={**app_env(), "API_URL": API_URL})
+    env = {**app_env(), "API_URL": API_URL}
+    rules = "C1,C2,R2,R4"
+    print("\n== replay 1: attack scenario ==")
+    run([py(), "-m", "detector.replay", "tests/fixtures/scenario_attack.json"], env=env)
+    run([py(), "-m", "app.demo_check", "--expect-rules", rules], env=env)
+    print("\n== replay 2: must add nothing ==")
+    run([py(), "-m", "detector.replay", "tests/fixtures/scenario_attack.json"], env=env)
+    run([py(), "-m", "app.demo_check", "--expect-rules", rules, "--settle", "6"], env=env)
+    print("\nDemo OK. Open http://127.0.0.1:5173 and log in as analyst1 / manager1 (passwords in .env).")
 
 
 def cmd_package_lambda(_: argparse.Namespace) -> None:

@@ -41,3 +41,8 @@ log redaction. Approval commits first, then the Remediator runs; result stored a
 135 tests pass (94 unit + 41 integration incl. 29 API tests). Live check: login against the container works.
 Note: Starlette TestClient prints a deprecation warning about `httpx2` (not an allowed dependency) - ignored.
 Next: Part 5 (consumer + local pipeline).
+
+### Part 5 — done
+Consumer (`app/consumer.py`): validates, inserts incident + events + audit (actor `system`) in one transaction, acks; bad messages -> `var/spool/rejected/` with a reason file;
+DB outages leave the message for retry. `tasks.py demo-local` replays the attack scenario twice: C1, C2, R2, R4 appear once each via the API; second replay adds nothing.
+148 tests pass. Postgres connections now have a 5 s connect timeout. Next: Part 6 (web console).

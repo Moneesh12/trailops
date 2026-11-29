@@ -39,7 +39,7 @@ class Settings(BaseSettings):
             raise RuntimeError("APP_DB_PASSWORD is not set; run `python tasks.py setup`")
         return (
             f"host={self.postgres_host} port={self.postgres_port} dbname={self.postgres_db} "
-            f"user=trailops_app password={self.app_db_password}"
+            f"user=trailops_app password={self.app_db_password} connect_timeout=5"
         )
 
     @property
@@ -47,7 +47,7 @@ class Settings(BaseSettings):
         """Owner connection string for migrations/seed (password included; never log this)."""
         return (
             f"host={self.postgres_host} port={self.postgres_port} dbname={self.postgres_db} "
-            f"user={self.postgres_user} password={self.postgres_password}"
+            f"user={self.postgres_user} password={self.postgres_password} connect_timeout=5"
         )
 
 
