@@ -13,6 +13,7 @@ Measured: 190 Python tests pass (90 % line coverage of `detector` + `app`), 26 V
 - **CI has never run on GitHub** (this folder has no remote). The workflow file is validated as YAML and every step was run locally, but the first real run may need small fixes.
 - **`npm audit --audit-level=high` is not clean for dev tooling** (newman -> faker advisory, no non-breaking fix). Shipped dependencies are clean. I did not relax the gate; see `docs/questions.md`.
 - Screenshots in the README are a placeholder.
+- **gitleaks was not run locally** (not installed); I only checked by hand that no `.env` is tracked and no generated secret value appears in committed files. CI runs gitleaks.
 
 **Check these first:**
 1. `docs/questions.md` - the open npm-audit decision (accept / replace newman / pin) and the port 5433 note.
@@ -31,7 +32,7 @@ Measured: 190 Python tests pass (90 % line coverage of `detector` + `app`), 26 V
 - [x] Part 6 - Web console
 - [x] Part 7 - Web tests + E2E + Postman
 - [x] Part 8 - AWS adapters (code only)
-- [x] Part 9 - CI and docs (see the clean-clone note in the Part 9 log)
+- [x] Part 9 - CI and docs (README run steps verified from a clean clone)
 
 ## Log
 
@@ -75,3 +76,6 @@ Known limitation: dedupe claims an event id before incidents are published, so a
 GitHub Actions workflow (ruff, pytest with a Postgres service, moto, web lint/typecheck/Vitest/build, Playwright + newman, pip-audit, npm audit, gitleaks), README, runbook
 ("DLQ alarm fired", "change execution failed"), postmortem template, architecture and AWS setup docs, results (measured numbers only), pinned versions (Python base image pinned to an exact patch version).
 Dependency audit: pip-audit clean; npm `overrides` fixed newman's transitive advisories except one dev-only faker advisory (open question, gate not relaxed).
+
+Clean-clone check (2026-11-29): `git clone` into a temp folder, `python tasks.py setup`, then `python tasks.py demo-local` -> stack up, 4 incidents (C1, C2, R2, R4) once each, second replay added nothing.
+Measured coverage: 90 % of `detector` + `app` lines with all 190 Python tests (not a target, just a report).
