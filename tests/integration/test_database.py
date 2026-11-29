@@ -20,7 +20,7 @@ def test_migrations_apply_and_are_idempotent(db):
             r["tablename"]
             for r in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
         }
-    assert names == ["001_init.sql"]
+    assert names == ["001_init.sql", "002_explain.sql"]
     assert {
         "users", "problems", "incidents", "incident_events", "incident_notes", "changes", "audit_log",
     } <= tables  # fmt: skip

@@ -19,13 +19,14 @@ def insert_incident(conn: psycopg.Connection, message: dict[str, Any]) -> int | 
     validate_message(message)
     row = conn.execute(
         "INSERT INTO incidents (dedupe_key, rule_id, rule_type, severity, title, principal_arn, account_id, "
-        "region, first_event_time, last_event_time) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+        "region, first_event_time, last_event_time, completed_by_event_id) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
         "ON CONFLICT (dedupe_key) DO NOTHING RETURNING id",
         (
             message["dedupe_key"], message["rule_id"], message["rule_type"], message["severity"],
             message["title"], message["principal_arn"], message["account_id"], message["region"],
             message["first_event_time"], message["last_event_time"],
+            message.get("completed_by_event_id"),
         ),
     ).fetchone()  # fmt: skip
     if row is None:
@@ -34,11 +35,11 @@ def insert_incident(conn: psycopg.Connection, message: dict[str, Any]) -> int | 
     for ev in message["events"]:
         conn.execute(
             "INSERT INTO incident_events (incident_id, event_id, event_time, event_name, event_source, "
-            "source_ip, user_agent) VALUES (%s, %s, %s, %s, %s, %s, %s) "
+            "source_ip, user_agent, arrival_rank) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
             "ON CONFLICT (incident_id, event_id) DO NOTHING",
             (
                 incident_id, ev["event_id"], ev["event_time"], ev["event_name"],
-                ev["event_source"], ev["source_ip"], ev["user_agent"],
+                ev["event_source"], ev["source_ip"], ev["user_agent"], ev.get("arrival_rank"),
             ),
         )  # fmt: skip
     append_audit(

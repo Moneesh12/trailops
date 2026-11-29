@@ -48,6 +48,22 @@ class Condition:
             return any(v.endswith(self.value) for v in leaf_values(event.request_parameters))
         raise RuleConfigError(f"unknown condition kind: {self.kind}")
 
+    def describe(self) -> str:
+        """Human-readable form of the condition (used by ``tasks.py explain``)."""
+        if self.kind == "field_equals":
+            return f"{self.field} == {self.value}"
+        if self.kind == "params_contain_any":
+            return f"request parameters contain one of {', '.join(self.values)}"
+        if self.kind == "params_suffix":
+            return f"a request parameter ends with '{self.value}'"
+        return self.kind
+
+    def why_not(self, event: Event) -> str:
+        """Why the condition failed for ``event`` (assumes ``matches`` returned False)."""
+        if self.kind == "field_equals":
+            return f"needs {self.describe()}, was {getattr(event, self.field, None)!r}"
+        return f"needs {self.describe()}"
+
 
 def parse_condition(raw: dict[str, Any]) -> Condition:
     """Build a Condition from its YAML mapping."""
@@ -77,6 +93,10 @@ class SingleRule:
 
     def matches(self, event: Event) -> bool:
         return event.event_name in self.event_names and all(c.matches(event) for c in self.conditions)
+
+    def failed_conditions(self, event: Event) -> list[str]:
+        """Reasons for each condition the event does not meet (empty if all pass)."""
+        return [c.why_not(event) for c in self.conditions if not c.matches(event)]
 
 
 def load_single_rules(path: Path | None = None) -> list[SingleRule]:

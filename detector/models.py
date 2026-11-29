@@ -42,6 +42,8 @@ class Event:
     error_code: str = ""
     request_parameters: dict[str, Any] = field(default_factory=dict)
     raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    # Sortable key for when the detector *received* the event (set by Detector.process_event).
+    arrival: str = field(default="", compare=False)
 
     def summary(self) -> dict[str, str]:
         """Event fields carried inside an incident message."""
@@ -76,6 +78,7 @@ class IncidentMessage:
     window_start: str
     events: tuple[dict[str, str], ...]
     schema_version: int = SCHEMA_VERSION
+    completed_by_event_id: str = ""
 
     @property
     def dedupe_key(self) -> str:
@@ -95,6 +98,7 @@ class IncidentMessage:
             "first_event_time": self.first_event_time,
             "last_event_time": self.last_event_time,
             "events": list(self.events),
+            **({"completed_by_event_id": self.completed_by_event_id} if self.completed_by_event_id else {}),
         }
 
 
@@ -134,10 +138,18 @@ def validate_message(data: Any) -> dict[str, Any]:
                 raise InvalidMessageError(f"event missing field: {key}")
         if not ev["event_id"] or not ev["event_time"]:
             raise InvalidMessageError("event needs event_id and event_time")
+        rank = ev.get("arrival_rank")
+        if rank is not None and (not isinstance(rank, int) or isinstance(rank, bool) or rank < 1):
+            raise InvalidMessageError("arrival_rank must be a positive integer")
         try:
             parse_time(ev["event_time"])
         except ValueError as exc:
             raise InvalidMessageError("bad timestamp in event_time") from exc
+    completed_by = data.get("completed_by_event_id")
+    if completed_by is not None and (
+        not isinstance(completed_by, str) or completed_by not in {ev["event_id"] for ev in events}
+    ):
+        raise InvalidMessageError("completed_by_event_id must name one of the incident's events")
     for key in ("first_event_time", "last_event_time"):
         value = data.get(key)
         if not isinstance(value, str):

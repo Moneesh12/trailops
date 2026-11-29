@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { api } from "../api";
+import { EventTimeline } from "../EventTimeline";
 import { ErrorBanner, Field, Loading, SeverityBadge, StatusBadge, formatTime } from "../components";
 import { errorMessage, useLoad } from "../hooks";
 import type { IncidentStatus } from "../types";
@@ -88,17 +89,7 @@ export default function IncidentDetailPage() {
       )}
 
       <h2>Event timeline</h2>
-      <ol className="timeline" aria-label="Event timeline">
-        {inc.events.map((ev) => (
-          <li key={ev.event_id}>
-            <time>{formatTime(ev.event_time)}</time> <strong>{ev.event_name}</strong>
-            <span className="muted">
-              {" "}
-              {ev.event_source} · {ev.source_ip || "no ip"}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <EventTimeline events={inc.events} completedBy={inc.completed_by_event_id} />
 
       <div className="grid">
         <form

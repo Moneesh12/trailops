@@ -2,8 +2,8 @@
 """Cross-platform task runner for TrailOps (standard library only).
 
 Usage: python tasks.py <command> [args]
-Commands: setup, up, down, migrate, seed, replay <file>, test [--integration|--moto|--all],
-          test-web, e2e, lint, scan, demo-local, package-lambda
+Commands: setup, up, down, migrate, seed, replay <file>, explain <file> [--json] [--verbose],
+          test [--integration|--moto|--all], test-web, e2e, lint, scan, demo-local, package-lambda
 """
 
 from __future__ import annotations
@@ -158,6 +158,12 @@ def cmd_replay(args: argparse.Namespace) -> None:
     run([py(), "-m", "detector.replay", args.file], env=app_env())
 
 
+def cmd_explain(args: argparse.Namespace) -> None:
+    """Explain detector decisions for a CloudTrail file, event by event in arrival order."""
+    extra = (["--json"] if args.json else []) + (["--verbose"] if args.verbose else [])
+    run([py(), "-m", "detector.explain", args.file, *extra], env=app_env())
+
+
 def cmd_test(args: argparse.Namespace) -> None:
     cmd = [py(), "-m", "pytest"]
     if args.integration:
@@ -270,6 +276,11 @@ def main() -> None:
     p_replay = sub.add_parser("replay")
     p_replay.add_argument("file")
     p_replay.set_defaults(func=cmd_replay)
+    p_explain = sub.add_parser("explain")
+    p_explain.add_argument("file")
+    p_explain.add_argument("--json", action="store_true")
+    p_explain.add_argument("--verbose", action="store_true")
+    p_explain.set_defaults(func=cmd_explain)
     p_test = sub.add_parser("test")
     p_test.add_argument("--integration", action="store_true")
     p_test.add_argument("--moto", action="store_true")

@@ -23,3 +23,9 @@ its password from `APP_DB_PASSWORD`. The API and consumer connect as this role. 
 - `tasks.py postman` was added (not in the CLAUDE.md command list) so newman runs the same way locally and in CI.
 - Web token is stored in `sessionStorage` (cleared with the tab). An httpOnly cookie would be safer against XSS but needs CSRF handling; out of scope for Phase 1.
 - `web/package.json` `overrides` pin patched versions of newman's transitive dependencies (lodash, underscore, handlebars, flatted, node-forge, uuid) to clear their advisories.
+
+## Part 10: optional message fields instead of a schema bump
+`arrival_rank` (per event) and `completed_by_event_id` are additive and optional, so the message stays `schema_version: 1` and the consumer
+still accepts messages without them (tested). Arrival is a property of *this delivery*, so it is not part of `dedupe_key`; when the same
+incident is re-delivered with a different arrival order, `ON CONFLICT DO NOTHING` keeps the first recording.
+Incidents created before migration `002` have NULL arrival data; the UI says "Arrival order was not recorded".

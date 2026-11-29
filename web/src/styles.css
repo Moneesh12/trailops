@@ -72,3 +72,13 @@ th { background: #eef1f6; font-size: 0.8rem; text-transform: uppercase; letter-s
 .login-wrap { min-height: 100vh; display: grid; place-items: center; }
 .login { width: 22rem; }
 .login h1 { margin-top: 0; }
+
+.timeline li.late { background: #fff7ed; border-radius: 4px; }
+.timeline .badge { margin-left: 0.25rem; }
+.segmented { display: inline-flex; margin: 0 0 0.5rem; }
+.segmented button { border-radius: 0; }
+.segmented button:first-child { border-radius: 6px 0 0 6px; }
+.segmented button:last-child { border-radius: 0 6px 6px 0; border-left: none; }
+.segmented button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.explain { background: #eef4ff; border: 1px solid #c7d7fe; padding: 0.5rem 0.75rem; border-radius: 6px; margin: 0 0 0.75rem; }
+.explain.warn { background: #fffaeb; border-color: #fedf89; }

@@ -40,6 +40,14 @@ Business logic imports no `boto3`. Protocols live in `detector/ports.py`.
 - **Dedupe:** `DedupeStore.seen_before(event_id)` is atomic. Incidents carry `dedupe_key = sha256(rule_id|principal_arn|window_start)` and the database inserts with
   `ON CONFLICT (dedupe_key) DO NOTHING`, so replays and re-deliveries never create duplicates.
 
+## Explainability (Part 10)
+
+`Detector.process_event` stamps each event with a sortable arrival key (wall-clock ns + counter); the chain stores keep it
+(DynamoDB too). Incident messages carry optional `arrival_rank` per event and `completed_by_event_id` (still `schema_version: 1`;
+older producers may omit them). Migration `002` stores both; the API returns them; the incident screen's `EventTimeline` sorts by event
+time or arrival and explains late delivery. `detector/explain.py` (`tasks.py explain`) re-runs a file through a fresh local detector and
+traces every decision, including near misses (`Condition.why_not`). The dedupe key does not depend on arrival, so replays stay idempotent.
+
 ## Application
 
 - **PostgreSQL** with plain SQL migrations (`app/migrations/NNN_name.sql`, runner records `schema_migrations`). The app connects as role `trailops_app`

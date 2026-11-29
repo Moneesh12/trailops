@@ -298,6 +298,17 @@ Tick each box in `docs/progress.md` when its exit check passes.
   ("DLQ alarm fired", "change execution failed"), postmortem template, architecture doc.
   *Exit:* CI green; README run steps work from a clean clone.
 
+#### Phase 1 extensions (added after Parts 0–9, requested by the human)
+- [x] **Part 10 — Explainable detections.** The detector records **arrival order** (when it received each event)
+  next to event time. Incident messages may carry optional fields: per event `arrival_rank` (1 = received first
+  among that incident's events) and `completed_by_event_id` (the event whose arrival created the incident).
+  Still `schema_version: 1` (additive, optional). `tasks.py explain <file>` prints, per event in arrival order:
+  dedupe result, which single rules matched (and near misses: name matched but a condition failed, with the
+  reason), which chain steps it satisfies, chain progress (steps seen / missing) and chains it completed, flagging
+  late arrivals. `--json` for machine output. Migration `002` stores `arrival_rank` and `completed_by_event_id`;
+  the incident detail screen shows the timeline by event time or by arrival and explains out-of-order delivery.
+  *Exit:* tests at every layer; `explain` on `scenario_attack.json` shows C1 completed by the late `CreateUser`.
+
 If time runs short, cut in this order: Problems screen polish → C3 → Postman → Vitest breadth.
 Never cut: dedupe, out-of-order chains, four-eyes, audit-in-transaction, remediation allow-list, E2E.
 

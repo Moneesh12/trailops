@@ -210,3 +210,12 @@ def test_sns_subject_is_truncated_to_100_chars(aws):
     SnsNotifier(topic, sns).notify("x" * 300, "body")
     msg = json.loads(sqs.receive_message(QueueUrl=queue)["Messages"][0]["Body"])
     assert len(msg["Subject"]) == 100
+
+
+def test_chain_store_keeps_arrival_order_across_round_trip(chain_table, dynamodb):
+    from dataclasses import replace
+
+    store = DynamoChainStore(chain_table, dynamodb)
+    store.add(replace(make_event("CreateUser", 0), arrival="00000000000000000002-000000001"), 3600)
+    (event,) = store.events_for(ADMIN)
+    assert event.arrival == "00000000000000000002-000000001"

@@ -22,7 +22,7 @@ def test_message_shape_and_dedupe_key():
     expected = hashlib.sha256(f"R4|{msg['principal_arn']}|2024-05-02T10:00:00Z".encode()).hexdigest()
     assert msg["dedupe_key"] == expected
     assert set(msg["events"][0]) == {
-        "event_id", "event_time", "event_name", "event_source", "source_ip", "user_agent",
+        "event_id", "event_time", "event_name", "event_source", "source_ip", "user_agent", "arrival_rank",
     }  # fmt: skip
     assert validate_message(msg) is msg
 

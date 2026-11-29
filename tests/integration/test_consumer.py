@@ -122,3 +122,33 @@ def test_failed_insert_rolls_back_incident_and_audit(db, tmp_path):
     sink.publish(msg)
     assert drain(tmp_path, db.app_dsn) == {"rejected": 1}
     assert counts(db.owner_dsn) == {"incidents": 0, "incident_events": 0, "audit_log": 0}
+
+
+def test_arrival_order_and_completing_event_are_stored(db, tmp_path):
+    """scenario_attack.json delivers C1's steps as AttachUserPolicy, CreateAccessKey, CreateUser (late)."""
+    replay(FIXTURES / "scenario_attack.json", tmp_path)
+    drain(tmp_path, db.app_dsn)
+    with psycopg.connect(db.owner_dsn) as conn:
+        incident_id, completed_by = conn.execute(
+            "SELECT id, completed_by_event_id FROM incidents WHERE rule_id = 'C1'"
+        ).fetchone()
+        rows = conn.execute(
+            "SELECT event_name, arrival_rank FROM incident_events WHERE incident_id = %s ORDER BY event_time",
+            (incident_id,),
+        ).fetchall()
+    assert rows == [("CreateUser", 3), ("AttachUserPolicy", 1), ("CreateAccessKey", 2)]
+    assert completed_by == "aaaaaaaa-0000-4000-8000-000000000001"  # the CreateUser event id
+
+
+def test_messages_without_arrival_fields_are_still_accepted(db, tmp_path):
+    """Older detectors (or other producers) may omit the optional Part 10 fields."""
+    replay(FIXTURES / "single_r4_new_access_key.json", tmp_path)
+    for path in tmp_path.glob("*.json"):
+        msg = json.loads(path.read_text())
+        msg.pop("completed_by_event_id", None)
+        for ev in msg["events"]:
+            ev.pop("arrival_rank", None)
+        path.write_text(json.dumps(msg))
+    assert drain(tmp_path, db.app_dsn) == {"inserted": 1}
+    with psycopg.connect(db.owner_dsn) as conn:
+        assert conn.execute("SELECT arrival_rank FROM incident_events").fetchone() == (None,)

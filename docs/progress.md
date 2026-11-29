@@ -33,6 +33,7 @@ Measured: 190 Python tests pass (90 % line coverage of `detector` + `app`), 26 V
 - [x] Part 7 - Web tests + E2E + Postman
 - [x] Part 8 - AWS adapters (code only)
 - [x] Part 9 - CI and docs (README run steps verified from a clean clone)
+- [x] Part 10 - Explainable detections (extension)
 
 ## Log
 
@@ -79,3 +80,10 @@ Dependency audit: pip-audit clean; npm `overrides` fixed newman's transitive adv
 
 Clean-clone check (2026-11-29): `git clone` into a temp folder, `python tasks.py setup`, then `python tasks.py demo-local` -> stack up, 4 incidents (C1, C2, R2, R4) once each, second replay added nothing.
 Measured coverage: 90 % of `detector` + `app` lines with all 190 Python tests (not a target, just a report).
+
+### Part 10 - done (extension, 2026-11-29)
+Arrival order is recorded by the detector and carried as optional `arrival_rank` / `completed_by_event_id` (schema stays v1); migration `002`;
+`tasks.py explain <file>` (text or `--json`, `--verbose`) traces every decision incl. near misses and late arrivals; incident screen timeline can be
+viewed by event time or arrival and explains out-of-order delivery. Tests: 212 Python (new unit, integration and moto cases), 31 Vitest, Playwright journey passes.
+Checked live: replayed `scenario_c3_open_sg_then_instance.json`, incident screen showed "Delivered out of order ... AuthorizeSecurityGroupIngress happened 1st but arrived 2nd".
+Note: incidents in an existing local DB created before this part show no arrival data (dedupe prevents re-inserting them); `docker compose down -v` then `tasks.py demo-local` gives a fresh demo.

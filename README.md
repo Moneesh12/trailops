@@ -40,6 +40,19 @@ approved change → Remediator → (Phase 1: FakeRemediator) / (Phase 2: IAM dea
 In Phase 1 the same detector core runs locally: `tasks.py replay <fixture>` feeds sample CloudTrail files through it and incidents go to a
 spool folder (`var/spool`) instead of SQS. More detail: [docs/architecture.md](docs/architecture.md).
 
+**Explainable detections** — `python tasks.py explain tests/fixtures/scenario_attack.json` walks through every event in the
+order the detector *received* it: which rules matched, near misses with the failed condition, chain steps and progress, late arrivals,
+and which event completed each chain. The incident screen shows the same story: timeline by event time or by arrival, with the late event
+that completed the chain highlighted.
+
+```
+#5 2024-05-02T10:00:00Z  CreateUser  by compromised-admin  [LATE: happened before 4 already-received event(s)]
+    [step]      C1 step 1/3 CreateUser
+    [progress]  C1 3/3 steps seen
+    [COMPLETED] C1 critical: Privilege escalation: new admin user with access key
+                event-time order: CreateUser 10:00:00 (arrived 3) -> AttachUserPolicy 10:05:00 (arrived 1) -> CreateAccessKey 10:10:00 (arrived 2)
+```
+
 **Detection** — single-event rules R1–R5 and attack chains C1–C3 are YAML (`detector/rules/`). Chains are evaluated by *event time* and
 tolerate out-of-order delivery (a late event still completes a chain); a replay never creates duplicate incidents (event-id dedupe in the
 detector, `ON CONFLICT (dedupe_key) DO NOTHING` in the database).
@@ -67,6 +80,7 @@ The journey to try: open the **C1 – Privilege escalation** incident → *Propo
 | `python tasks.py migrate` / `seed` | apply SQL migrations / create `analyst1`, `analyst2`, `manager1` |
 | `python tasks.py replay tests/fixtures/scenario_attack.json` | feed a CloudTrail file through the local detector |
 | `python tasks.py demo-local` | full local demo; replaying twice adds nothing |
+| `python tasks.py explain <file>` (`--json`, `--verbose`) | explain every detector decision, event by event in arrival order |
 | `python tasks.py test` (`--integration`, `--moto`, `--all`) | pytest unit / Postgres integration / moto / everything with coverage |
 | `python tasks.py test-web` | Vitest + React Testing Library |
 | `python tasks.py e2e` | Playwright journey against the running stack |
@@ -85,7 +99,7 @@ The journey to try: open the **C1 – Privilege escalation** incident → *Propo
 | E2E | `web/playwright` | one main journey |
 | API | `postman/` | newman collection incl. forbidden self-approval |
 
-Measured on 2026-11-29 (`pytest tests --cov=detector --cov=app`): 190 passed, 90 % line coverage of `detector` + `app`. Web: 26 Vitest tests.
+Measured on 2026-11-29 (`pytest tests`): 212 passed. Web: 31 Vitest tests.
 Coverage numbers are reported by CI; they are not targets.
 
 ## Repository layout

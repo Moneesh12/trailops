@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import itertools
 import logging
+import time
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from detector.chains import ChainEngine
 from detector.models import Event, IncidentMessage, format_time
@@ -38,7 +40,8 @@ def single_incident(rule: SingleRule, event: Event) -> IncidentMessage:
         first_event_time=when,
         last_event_time=when,
         window_start=when,
-        events=(event.summary(),),
+        events=({**event.summary(), "arrival_rank": 1},),
+        completed_by_event_id=event.event_id,
     )
 
 
@@ -60,10 +63,12 @@ class Detector:
         self.sink = sink
         self.notifier = notifier
         self.stats = RunStats()
+        self._arrivals = itertools.count()
 
     def process_event(self, event: Event) -> list[IncidentMessage]:
         """Process one event. Duplicate event ids produce nothing."""
         self.stats.events_seen += 1
+        event = replace(event, arrival=self._arrival_key())
         if self.dedupe.seen_before(event.event_id):
             self.stats.duplicates += 1
             return []
@@ -72,6 +77,10 @@ class Detector:
         for msg in messages:
             self._emit(msg)
         return messages
+
+    def _arrival_key(self) -> str:
+        """Sortable receive-order key: wall clock (ns) + in-process counter (stable across invocations)."""
+        return f"{time.time_ns():020d}-{next(self._arrivals):09d}"
 
     def process_events(self, events: Iterable[Event]) -> list[IncidentMessage]:
         """Process events in the order given (arrival order, not event-time order)."""

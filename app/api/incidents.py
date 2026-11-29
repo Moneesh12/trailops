@@ -17,7 +17,8 @@ router = APIRouter(prefix="/incidents", tags=["incidents"])
 _SELECT = (
     "SELECT i.id, i.rule_id, i.rule_type, i.severity, i.title, i.principal_arn, i.account_id, i.region, "
     "i.first_event_time, i.last_event_time, i.status, u.username AS assignee, i.problem_id, "
-    "i.created_at, i.updated_at FROM incidents i LEFT JOIN users u ON u.id = i.assignee"
+    "i.created_at, i.updated_at, i.completed_by_event_id "
+    "FROM incidents i LEFT JOIN users u ON u.id = i.assignee"
 )
 
 
@@ -63,7 +64,7 @@ def get_incident(incident_id: int, request: Request, _: CurrentUser = Depends(cu
     with db(request) as conn:
         incident = _load(conn, incident_id)
         events = conn.execute(
-            "SELECT event_id, event_time, event_name, event_source, source_ip, user_agent "
+            "SELECT event_id, event_time, event_name, event_source, source_ip, user_agent, arrival_rank "
             "FROM incident_events WHERE incident_id = %s ORDER BY event_time, id",
             (incident_id,),
         ).fetchall()

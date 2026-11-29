@@ -152,6 +152,18 @@ def test_incident_list_filters_paging_and_order(client, auth, make_incident):
     assert_error(client.get("/api/incidents?page=0", headers=h), 422, "validation_error")
 
 
+def test_incident_detail_explains_arrival_order(client, auth, make_incident):
+    ids = make_incident()  # scenario_attack.json, out of order
+    detail = client.get(f"/api/incidents/{ids['C1']}", headers=auth("analyst1")).json()
+    assert [(e["event_name"], e["arrival_rank"]) for e in detail["events"]] == [
+        ("CreateUser", 3),
+        ("AttachUserPolicy", 1),
+        ("CreateAccessKey", 2),
+    ]
+    completing = next(e for e in detail["events"] if e["event_id"] == detail["completed_by_event_id"])
+    assert completing["event_name"] == "CreateUser"
+
+
 def test_incident_detail_has_events_notes_problem(client, auth, make_incident):
     ids = make_incident()
     h = auth("analyst1")

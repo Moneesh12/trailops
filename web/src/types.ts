@@ -41,6 +41,8 @@ export interface IncidentEvent {
   event_source: string;
   source_ip: string;
   user_agent: string;
+  /** 1 = received first among this incident's events; null if not recorded. */
+  arrival_rank: number | null;
 }
 
 export interface Note {
@@ -54,6 +56,8 @@ export interface IncidentDetail extends Incident {
   events: IncidentEvent[];
   notes: Note[];
   problem: { id: number; title: string; status: ProblemStatus } | null;
+  /** The event whose arrival created this incident; null if not recorded. */
+  completed_by_event_id: string | null;
 }
 
 export interface Problem {
