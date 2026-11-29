@@ -23,3 +23,8 @@ _Build in progress â€” Phase 1 only. See checklist below._
 ### Part 1 — done
 Parser, ports, YAML single rules R1–R5, local adapters, replay, fixtures. 38 unit tests pass; benign = 0 incidents.
 Next: Part 2 (chain engine C1–C3). Open: fixtures not yet compared with real CloudTrail (Phase 2).
+
+### Part 2 — done
+Chain engine C1–C3 (YAML), event-time windows, out-of-order handling, TTL purge by event-time watermark.
+61 unit tests pass, including 25 random shuffles + reversed order of `scenario_attack.json` (C1 and C2 every time).
+Decision: events with an `errorCode` still count (a denied attempt is still suspicious). Next: Part 3 (database).

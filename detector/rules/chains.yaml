@@ -1,0 +1,31 @@
+# Attack-chain rules: ordered steps by the SAME principal inside the window (event time).
+# Event names / parameter paths are verified against real CloudTrail events in Phase 2 (A3).
+chains:
+  - id: C1
+    title: "Privilege escalation: new admin user with access key"
+    severity: critical
+    window_minutes: 30
+    steps:
+      - event_names: [CreateUser]
+      - event_names: [AttachUserPolicy]
+        conditions:
+          - params_suffix: AdministratorAccess
+      - event_names: [CreateAccessKey]
+
+  - id: C2
+    title: "Defense evasion: access key created, then logging disabled"
+    severity: critical
+    window_minutes: 60
+    steps:
+      - event_names: [CreateAccessKey]
+      - event_names: [StopLogging, DeleteTrail]
+
+  - id: C3
+    title: "Exposure: security group opened to the internet, then instance launched"
+    severity: high
+    window_minutes: 30
+    steps:
+      - event_names: [AuthorizeSecurityGroupIngress]
+        conditions:
+          - params_contain_any: ["0.0.0.0/0", "::/0"]
+      - event_names: [RunInstances]
