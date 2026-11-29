@@ -1,0 +1,7 @@
+.venv
+.git
+node_modules
+web
+var
+tests
+.env

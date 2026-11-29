@@ -1,0 +1,332 @@
+# CLAUDE.md — TrailOps
+
+Single source of truth for this repo. Read it fully at the start of every session.
+Section 2 (Rules) overrides everything else. If something is unclear, follow Section 2.4.
+
+---
+
+## 1. What we are building
+
+**TrailOps — CloudTrail Incident & Change Management Platform.**
+It detects risky AWS activity from CloudTrail logs, turns it into incidents that a support team
+investigates in a web app, links repeat incidents to a root cause (problem), and fixes them through
+changes that a *second* person must approve. Every action is written to an audit log.
+
+Flow: `CloudTrail event → detector → incident → investigation → problem → change → approval → automated fix → audit`
+
+Target role: Associate IS Engineer (enterprise application support + full-stack development).
+The project must show: cloud integration, ITIL incident/problem/change, SQL, React + TypeScript,
+FastAPI, testing at every layer, CI/CD and secure coding. Working, tested and honest beats big.
+
+### 1.1 Two phases
+- **Phase 1 — Coding (Parts 0–9).** Fully local. No AWS account, no credentials, no network calls to AWS.
+  AWS code is written behind interfaces and tested with `moto` (AWS mock library).
+- **Phase 2 — AWS (Parts A1–A5).** Done later with the human present. Not part of an unattended run.
+
+### 1.2 Architecture
+```
+AWS (Phase 2):
+CloudTrail → S3 → SQS (+DLQ) → Lambda detector ─┬→ DynamoDB (event dedupe, chain state)
+                                                ├→ SNS email alert
+                                                └→ SQS "incidents" queue
+Local app (both phases):
+incident consumer → PostgreSQL ← FastAPI ← React console
+approved change → Remediator → (Phase 1: fake) / (Phase 2: IAM deactivate access key)
+```
+In Phase 1 the same detector core runs locally: `tasks.py replay <fixture>` feeds sample CloudTrail
+events through it, and incidents go to a local spool folder instead of SQS.
+
+### 1.3 Key design rule: ports and adapters
+Business logic never imports `boto3`. Every external dependency sits behind a small `typing.Protocol`
+with a local implementation (Phase 1) and an AWS implementation (written in Phase 1, used in Phase 2):
+
+| Protocol | Local implementation | AWS implementation |
+| --- | --- | --- |
+| `EventSource` (log files) | `LocalFileSource` (fixtures folder) | `S3Source` |
+| `DedupeStore` | `MemoryDedupeStore` | `DynamoDedupeStore` (conditional put, TTL) |
+| `ChainStore` | `MemoryChainStore` | `DynamoChainStore` (TTL = window) |
+| `IncidentSink` / `IncidentSource` | `SpoolSink` / `SpoolSource` (`var/spool/*.json`) | `SqsSink` / `SqsSource` |
+| `Notifier` | `LogNotifier` | `SnsNotifier` |
+| `Remediator` | `FakeRemediator` (records calls) | `IamRemediator` |
+
+Choose the implementation from config (`TRAILOPS_MODE=local|aws`).
+
+---
+
+## 2. Rules (non-negotiable)
+
+### 2.1 AWS safety
+- Phase 1 must never call real AWS. Tests set dummy credentials and use `moto`. No real keys anywhere.
+- `IamRemediator` may only **deactivate** (never delete) an access key, and only when the target IAM
+  user is in `remediation.allowed_users` in config **and** has the tag `trailops-lab=true`. Anything
+  else raises `RemediationNotAllowedError`. Never act on the root account. This check is unit-tested.
+- No admin credentials. Phase 2 uses a least-privilege role (documented in `docs/aws-setup.md`).
+
+### 2.2 Security and data
+- No secrets in git. `.env` is git-ignored; commit `.env.example` with placeholders only.
+- Never log passwords, JWTs or `Authorization` headers. Logging redacts them.
+- Parameterised SQL only. Validate every request body with Pydantic.
+- Local ports bind to `127.0.0.1` only.
+
+### 2.3 Engineering
+- Python 3.12 in containers; host CLI works on 3.11+. Node LTS for the web app.
+- Pin exact versions; never `latest`. Record them in `docs/versions.md`.
+- Cross-platform commands only through `tasks.py` (standard library). The developer is on Windows 11 +
+  Docker Desktop (WSL 2). Add `.gitattributes` forcing LF for code and config files.
+- Type hints everywhere, dataclasses or Pydantic models for records, `logging` not `print`.
+- Small modules, docstrings on public functions. Prefer the standard library.
+- Allowed dependencies (Python): fastapi, uvicorn, pydantic, pydantic-settings, psycopg[binary] 3,
+  PyJWT, bcrypt, PyYAML, boto3, httpx, pytest, pytest-cov, moto, ruff, pip-audit.
+  (Web): react, react-dom, react-router-dom, vite, typescript, vitest, @testing-library/react,
+  @testing-library/jest-dom, jsdom, @playwright/test, eslint, newman.
+  Anything else: log it in `docs/decisions.md` with a one-line reason before adding.
+
+### 2.4 Working autonomously
+- Work through the parts **in order**. Do not wait for approval between parts.
+- For each part: build → run its tests → fix until green → update `docs/progress.md` → commit
+  (`feat:`, `fix:`, `test:`, `docs:`).
+- If blocked or a decision is unclear: write it in `docs/questions.md`, take the simplest safe and
+  reversible option, note it, and continue. If no safe option exists, skip that item and move on.
+- Never weaken tests, rules or Section 2 to make something pass.
+- Do not build non-goals (Section 9).
+
+---
+
+## 3. Detection
+
+### 3.1 Parsing
+- Input: CloudTrail log files (`{"Records": [...]}`, possibly gzipped).
+- Normalise each record to `Event`: `event_id, event_time (UTC), event_name, event_source,
+  principal_arn, principal_type, user_name, account_id, region, source_ip, user_agent,
+  error_code, request_parameters (dict), raw (dict)`.
+- Missing fields must not crash parsing. Skip unusable records with a logged reason and a counter.
+- Deduplicate by `event_id` (`DedupeStore.seen_before(event_id) -> bool`, atomic).
+
+### 3.2 Single-event rules (YAML in `detector/rules/single.yaml`)
+| ID | Detects | Match | Severity |
+| --- | --- | --- | --- |
+| R1 | Root account console login | `ConsoleLogin` and `principal_type == Root` | high |
+| R2 | Logging disabled | `StopLogging`, `DeleteTrail` | critical |
+| R3 | S3 bucket made public | `PutBucketPolicy`, `PutBucketAcl`, `DeleteBucketPublicAccessBlock` | high |
+| R4 | New access key | `CreateAccessKey` | medium |
+| R5 | Security group open to internet | `AuthorizeSecurityGroupIngress` with `0.0.0.0/0` or `::/0` in request parameters | high |
+
+Event names and parameter paths stay in YAML. They will be checked against real events in Phase 2.
+
+### 3.3 Attack-chain rules (YAML in `detector/rules/chains.yaml`)
+A chain = ordered steps by the **same principal** within a time window, ordered by **event time**.
+| ID | Steps | Window | Severity |
+| --- | --- | --- | --- |
+| C1 | `CreateUser` → `AttachUserPolicy` (policy ARN ends `AdministratorAccess`) → `CreateAccessKey` | 30 min | critical |
+| C2 | `CreateAccessKey` → `StopLogging` or `DeleteTrail` | 60 min | critical |
+| C3 | `AuthorizeSecurityGroupIngress` (0.0.0.0/0) → `RunInstances` | 30 min | high |
+
+Rules for the chain engine:
+- CloudTrail does not deliver events in order. Store relevant events per principal keyed by event time;
+  on every relevant event, re-evaluate the window. A late event must still complete a chain.
+- Expire stored events after the longest window (TTL).
+- Single-rule incidents are still created; chain incidents are separate and list all their events.
+
+### 3.4 Incident message (detector → app), `schema_version: 1`
+```json
+{
+  "schema_version": 1,
+  "dedupe_key": "sha256(rule_id|principal_arn|window_start)",
+  "rule_id": "C1", "rule_type": "chain", "severity": "critical",
+  "title": "Privilege escalation: new admin user with access key",
+  "principal_arn": "...", "account_id": "...", "region": "...",
+  "first_event_time": "...", "last_event_time": "...",
+  "events": [{"event_id": "...", "event_time": "...", "event_name": "...",
+              "event_source": "...", "source_ip": "...", "user_agent": "..."}]
+}
+```
+`window_start` for single rules = the event time; for chains = the first step's event time.
+The app inserts with `ON CONFLICT (dedupe_key) DO NOTHING`, so replays never create duplicates.
+
+---
+
+## 4. Application
+
+### 4.1 Database (PostgreSQL, plain SQL migrations in `app/migrations/NNN_name.sql`)
+- `users(id, username UNIQUE, role CHECK IN ('analyst','manager'), password_hash, created_at)`
+- `problems(id, title, root_cause, status, created_by FK, created_at, updated_at)`
+- `incidents(id, dedupe_key UNIQUE, rule_id, rule_type, severity, title, principal_arn, account_id,
+  region, first_event_time, last_event_time, status, assignee FK NULL, problem_id FK NULL,
+  created_at, updated_at)`
+- `incident_events(id, incident_id FK, event_id, event_time, event_name, event_source, source_ip,
+  user_agent, UNIQUE(incident_id, event_id))`
+- `incident_notes(id, incident_id FK, author FK, body, created_at)`
+- `changes(id, incident_id FK NULL, problem_id FK NULL, action_type, target_user, target_access_key_id,
+  justification, status, proposed_by FK, decided_by FK NULL, decision_reason, executed_at, result,
+  created_at, updated_at)` — `action_type` allows only `deactivate_access_key` for now.
+- `audit_log(seq BIGINT PRIMARY KEY, ts, actor, action, entity, old_value JSONB, new_value JSONB,
+  reason TEXT NOT NULL)`.
+
+Indexes on incidents (status, severity, created_at). A `tasks.py migrate` runner applies files in order
+and records them in `schema_migrations`.
+
+### 4.2 Workflows (enforced server-side; invalid transitions return 409)
+- Incident: `new → investigating → resolved → closed`; `resolved → investigating` (reopen).
+- Problem: `open → root_cause_identified → closed`.
+- Change: `proposed → approved | rejected`; `approved → executed | failed`.
+- **Four-eyes rule:** only a `manager` can approve or reject, and never their own proposal.
+- Every status change, link, approval, execution, login success and login failure requires/records
+  a reason where applicable and writes an audit entry.
+
+### 4.3 Audit log (prepare for a later add-on)
+- **All** audit writes go through one function: `append_audit(conn, actor, action, entity, old, new, reason)`.
+- It runs in the **same transaction** as the change it records.
+- `seq` increases 1, 2, 3 with no gaps (lock the latest row `FOR UPDATE` before inserting).
+- The app's DB role has only `INSERT`, `SELECT` on `audit_log`; a trigger blocks `UPDATE`/`DELETE`.
+- A tamper-evident hash-chain add-on will be built later from a separate spec. Do not build it now.
+
+### 4.4 API (FastAPI, prefix `/api`, JSON, JWT bearer auth except login and health)
+- `POST /auth/login` → JWT (30 min expiry, claims: sub, role). `GET /health`.
+- `GET /incidents?status=&severity=&page=` · `GET /incidents/{id}` (with events, notes, linked problem)
+- `POST /incidents/{id}/status` `{status, reason}` · `POST /incidents/{id}/notes` `{body}`
+- `POST /incidents/{id}/assign` `{username}` · `POST /incidents/{id}/problem` `{problem_id}`
+- `GET/POST /problems` · `GET /problems/{id}` · `POST /problems/{id}/status` `{status, root_cause?, reason}`
+- `GET /changes?status=` · `POST /changes` `{incident_id|problem_id, action_type, target_user,
+  target_access_key_id, justification}`
+- `POST /changes/{id}/approve` `{reason}` · `POST /changes/{id}/reject` `{reason}`
+  Approval triggers execution through the `Remediator`; result is stored and audited.
+- `GET /audit?entity=&page=`
+- Errors use one shape: `{"error": {"code": "...", "message": "..."}}`.
+- Security: CORS limited to the web origin, security headers, login rate limit (simple in-memory),
+  OpenAPI docs only in local mode.
+
+### 4.5 Consumer
+`app/consumer.py` reads incident messages from `IncidentSource`, validates `schema_version`, inserts
+incident + events in one transaction, audits as actor `system`, then deletes/acks the message. Bad
+messages go to `var/spool/rejected/` locally (DLQ in AWS). Runs as its own Compose service.
+
+### 4.6 Seed data
+`tasks.py seed`: users `analyst1`, `analyst2`, `manager1` (passwords from `.env`). No fake incidents in
+the seed — incidents only come from `replay`.
+
+---
+
+## 5. Web console (React + Vite + TypeScript, `web/`)
+Screens (plain CSS, clean and readable, no UI framework):
+1. **Login**
+2. **Incidents** — table with status/severity filters, severity badges, newest first
+3. **Incident detail** — event timeline, notes, status change (reason required), assign, link to
+   problem, "Propose change" form
+4. **Problems** — list + detail with linked incidents and root cause
+5. **Changes** — list; managers see Approve/Reject (reason required); shows execution result
+6. **Audit log** — paged table
+
+A typed API client in `web/src/api.ts`. Show the logged-in user and role. Handle 401 by returning to
+login, and show API error messages clearly.
+
+---
+
+## 6. Testing (every layer)
+- **pytest unit (no Docker):** parser (missing fields, gzip), dedupe, each single rule, each chain
+  including **out-of-order arrival** and window expiry, incident message schema, state machines,
+  four-eyes rule, remediation allow-list, log redaction.
+- **pytest integration (Postgres in Docker):** migrations, API endpoints with auth and roles, audit
+  entry written in the same transaction (roll back → no audit row), `seq` gap-free under 20 concurrent
+  writes, `ON CONFLICT` dedupe on replay.
+- **moto tests:** S3Source, DynamoDedupeStore (conditional put), DynamoChainStore, SqsSink/Source,
+  SnsNotifier, IamRemediator (allowed and refused cases).
+- **Vitest + React Testing Library:** login form, incidents table filters, approval buttons shown only
+  to managers, error display.
+- **Playwright E2E (one main journey):** replay fixture → analyst1 logs in → opens the C1 incident →
+  proposes a change → manager1 approves → change shows `executed` (FakeRemediator) → audit log shows
+  the entries.
+- **Postman:** `postman/trailops.postman_collection.json` + environment file; run with newman in CI
+  (login, list, detail, propose, approve, forbidden self-approval).
+- Report coverage; do not invent coverage numbers in docs.
+
+### 6.1 Fixtures (`tests/fixtures/`)
+Realistic CloudTrail records written by hand: one file per single rule, `scenario_attack.json`
+(triggers C1 and C2, with events deliberately **out of order**), `scenario_benign.json` (normal
+activity, must produce zero incidents), and one malformed file. Mark in a README that fixture
+shapes must be compared with real events in Phase 2.
+
+---
+
+## 7. Repository layout
+```
+trailops/
+  CLAUDE.md  README.md  tasks.py  docker-compose.yml  trailops.yaml
+  .env.example  .gitignore  .gitattributes
+  detector/            # core: parser, rules engine, chain engine, ports; lambda_handler.py
+    rules/single.yaml  rules/chains.yaml
+    adapters/          # local + aws implementations
+  app/                 # FastAPI api, consumer, remediation, db, migrations/
+  web/                 # React + Vite + TS, tests, playwright/
+  postman/
+  tests/unit/  tests/integration/  tests/aws_moto/  tests/fixtures/
+  docs/  progress.md  questions.md  decisions.md  versions.md  architecture.md
+         runbook.md  postmortem-template.md  aws-setup.md  results.md
+  var/                 # git-ignored: spool/
+```
+
+`tasks.py` commands: `setup`, `up`, `down`, `migrate`, `seed`, `replay <file>`, `test`
+(`--integration`, `--moto`), `test-web`, `e2e`, `lint`, `scan`, `demo-local`, `package-lambda`.
+
+---
+
+## 8. Build plan
+
+### Phase 1 — Coding (unattended is fine)
+Tick each box in `docs/progress.md` when its exit check passes.
+
+- [ ] **Part 0 — Skeleton.** Layout, `tasks.py`, Compose (postgres, api, consumer, web), `.env.example`,
+  ruff/eslint config, `.gitattributes`, `docs/` files. *Exit:* `tasks.py up` starts everything;
+  `/api/health` returns ok.
+- [ ] **Part 1 — Detection core.** Parser, dedupe port, single rules from YAML, fixtures, local
+  adapters. *Exit:* unit tests pass; benign scenario gives zero detections.
+- [ ] **Part 2 — Chain engine.** C1–C3 with event-time windows and out-of-order handling.
+  *Exit:* `scenario_attack.json` produces C1 and C2 regardless of record order (test shuffles it).
+- [ ] **Part 3 — Database.** Migrations, runner, roles/trigger, `append_audit`, seed.
+  *Exit:* integration tests for audit transaction, gap-free seq, blocked UPDATE/DELETE.
+- [ ] **Part 4 — API.** Auth, incidents, problems, changes, audit, workflows, four-eyes, error shape,
+  security settings. *Exit:* API integration tests pass, including forbidden self-approval.
+- [ ] **Part 5 — Local pipeline.** Spool sink/source, consumer, `replay`, FakeRemediator wired to
+  approval. *Exit:* `tasks.py demo-local` replays the attack scenario and incidents appear via the API;
+  replaying twice adds nothing.
+- [ ] **Part 6 — Web console.** All six screens. *Exit:* the full journey works by hand in the browser.
+- [ ] **Part 7 — Web tests + E2E + Postman.** *Exit:* Vitest, Playwright and newman all pass locally.
+- [ ] **Part 8 — AWS adapters (code only).** S3Source, Dynamo stores, SQS, SNS, IamRemediator,
+  `lambda_handler.py`, `package-lambda`. *Exit:* moto tests pass; no test touches real AWS.
+- [ ] **Part 9 — CI and docs.** GitHub Actions: ruff + pytest (Postgres service) + moto tests, web
+  lint/typecheck/Vitest/build, Playwright + newman job, pip-audit, npm audit (high), gitleaks.
+  README (what, why, architecture, how to run, screenshots placeholder, limitations), runbook
+  ("DLQ alarm fired", "change execution failed"), postmortem template, architecture doc.
+  *Exit:* CI green; README run steps work from a clean clone.
+
+If time runs short, cut in this order: Problems screen polish → C3 → Postman → Vitest breadth.
+Never cut: dedupe, out-of-order chains, four-eyes, audit-in-transaction, remediation allow-list, E2E.
+
+### Phase 2 — AWS (human present; do not start unattended)
+- [ ] **A1 Setup** (follow and complete `docs/aws-setup.md`): budget alert, multi-region trail,
+  S3 bucket, SQS + DLQ + alarm, DynamoDB tables with TTL, SNS email, incidents queue, IAM roles,
+  tagged lab user `trailops-lab=true`.
+- [ ] **A2 Deploy** the detector Lambda (`package-lambda`), S3→SQS→Lambda trigger; switch app to
+  `TRAILOPS_MODE=aws`.
+- [ ] **A3 Verify** event names and fields against real CloudTrail events; fix YAML and fixtures.
+- [ ] **A4 Live journey:** risky action → email → incident → approve → key deactivated in AWS.
+- [ ] **A5 Validate and measure** with Stratus Red Team (3–4 cheap techniques, always `stratus cleanup`):
+  techniques detected / run, event-to-alert latency, duplicates after reprocessing. Write only measured
+  numbers to `docs/results.md`.
+
+---
+
+## 9. Non-goals
+AI/ML features, Terraform/IaC, Cognito, CloudFront, Kubernetes, first-seen baselines, multi-account,
+dashboards beyond the six screens, email templates, the hash-chain add-on (later, separate spec).
+
+## 10. Definition of done (Phase 1)
+- `tasks.py demo-local` runs the full journey from a clean clone on Windows + Docker Desktop.
+- All tests pass locally and in CI; ruff, eslint, typecheck, pip-audit, npm audit and gitleaks clean.
+- Replaying any fixture twice creates no duplicates; benign scenario creates no incidents.
+- A manager cannot approve their own change; every action appears in the audit log.
+- README, runbook and `docs/progress.md` are current. No invented results anywhere.
+
+## 11. End of each part
+Run tests → update `docs/progress.md` (done / next / open issues) → commit. At the end of the run,
+write a short summary at the top of `docs/progress.md`: what is done, what was skipped and why,
+and what the human must check first.

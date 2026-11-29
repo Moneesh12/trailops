@@ -1,0 +1,8 @@
+# TrailOps configuration. Mode can be overridden by TRAILOPS_MODE.
+mode: local
+spool_dir: var/spool
+fixtures_dir: tests/fixtures
+remediation:
+  # IamRemediator only acts on these users AND only if tagged trailops-lab=true.
+  allowed_users:
+    - trailops-lab-user
