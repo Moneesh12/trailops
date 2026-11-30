@@ -8,6 +8,10 @@ four-eyes approval, consumer + local spool pipeline, React console (six screens)
 (S3, DynamoDB, SQS, SNS, IAM remediator, Lambda handler + packaging), GitHub Actions CI, README, runbook, architecture and AWS setup docs.
 Measured: 190 Python tests pass (90 % line coverage of `detector` + `app`), 26 Vitest tests, 1 Playwright journey, newman 18 requests / 36 assertions - all green locally.
 
+**Extensions (2026-11-29/30, requested by the human):** Part 10 explainable detections, 11 MITRE ATT&CK coverage, 12 suggested changes,
+13 ITIL SLA metrics, 14 rule runbooks, then a polish pass (reproducible screenshots, threat model, SECURITY.md, ADRs, README rewrite).
+Now: 289 Python tests, 56 Vitest, Playwright journey and newman (36/36) pass locally.
+
 **Not done / skipped (and why):**
 - **Phase 2 (AWS, steps A1-A5) was not started** - by design; it needs a human and a real AWS account. `docs/aws-setup.md` is a checklist, not a record of work done.
 - **CI has never run on GitHub** (this folder has no remote). The workflow file is validated as YAML and every step was run locally, but the first real run may need small fixes.
@@ -117,3 +121,10 @@ Live check: the local demo incidents (never acknowledged) show as breached, as e
 Required `runbook` (summary, triage, containment, false positives) on every rule/chain, validated on load; containment steps tagged "In TrailOps" or "Manual"
 (tested); incident detail API returns the runbook and the screen shows it as a card; the generated coverage document has a Runbooks section (drift-checked).
 289 Python tests, 56 Vitest, Playwright pass. Runbook text is my own generic guidance - worth a human read before showing it.
+
+### Polish - done (2026-11-30)
+`tasks.py screenshots` regenerates `docs/screenshots/*.png` on a throw-away compose project (your stack and data are kept), README rewritten for
+reviewers (hero screenshot, highlights with links to the tests that prove them, gallery, 10-minute code tour), `docs/threat-model.md` (STRIDE with
+mitigations and residual risk), `SECURITY.md`, `docs/adr/` (7 decision records). Small UI fixes found in the screenshots: badges no longer wrap,
+monospace ids no longer break mid-word, change justification in normal font.
+Still not possible from here: CI badges (no GitHub remote yet) and a demo GIF (needs ffmpeg or manual recording).

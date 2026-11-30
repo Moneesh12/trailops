@@ -136,7 +136,7 @@ export default function ChangesPage() {
                     {c.target_user}
                     <br />
                     {c.target_access_key_id}
-                    <div className="muted">{c.justification}</div>
+                    <div className="muted justification">{c.justification}</div>
                   </td>
                   <td>
                     <StatusBadge status={c.status} />

@@ -4,7 +4,7 @@
 Usage: python tasks.py <command> [args]
 Commands: setup, up, down, migrate, seed, replay <file>, explain <file> [--json] [--verbose],
           coverage [--check], test [--integration|--moto|--all], test-web, e2e, postman, lint, scan,
-          demo-local, package-lambda
+          demo-local, package-lambda, screenshots
 """
 
 from __future__ import annotations
@@ -198,6 +198,40 @@ def cmd_e2e(_: argparse.Namespace) -> None:
     run([NPM, "run", "e2e"], cwd=WEB, env={**load_env(), "E2E_BASE_URL": "http://127.0.0.1:5173"})
 
 
+SCREENSHOT_PROJECT = "trailops-shots"
+SCREENSHOT_FIXTURES = [
+    "tests/fixtures/scenario_attack.json",
+    "tests/fixtures/scenario_c3_open_sg_then_instance.json",
+    "tests/fixtures/single_r1_root_login.json",
+]
+
+
+def cmd_screenshots(_: argparse.Namespace) -> None:
+    """Regenerate docs/screenshots/*.png on a throw-away stack; your local stack and its data are kept.
+
+    Stops your stack, starts a separate compose project with its own empty database, replays fixtures,
+    captures the screens with Playwright, deletes the throw-away project and starts your stack again.
+    """
+    docker_compose("stop")
+    os.environ["COMPOSE_PROJECT_NAME"] = SCREENSHOT_PROJECT
+    try:
+        cmd_up(argparse.Namespace())
+        for fixture in SCREENSHOT_FIXTURES:
+            run([py(), "-m", "detector.replay", fixture], env=app_env())
+        (ROOT / "docs" / "screenshots").mkdir(parents=True, exist_ok=True)
+        run([NPX, "playwright", "install", "chromium"], cwd=WEB)
+        run(
+            [NPX, "playwright", "test", "-c", "playwright.screenshots.config.ts"],
+            cwd=WEB,
+            env={**load_env(), "E2E_BASE_URL": "http://127.0.0.1:5173"},
+        )
+    finally:
+        docker_compose("down", "-v")
+        del os.environ["COMPOSE_PROJECT_NAME"]
+        docker_compose("up", "-d")
+        print("Your local stack was restarted with its data unchanged.")
+
+
 def cmd_postman(_: argparse.Namespace) -> None:
     """Run the Postman collection with newman against a running stack (starts it, replays the fixture)."""
     cmd_up(argparse.Namespace())
@@ -267,6 +301,7 @@ def main() -> None:
     for name, fn in [
         ("setup", cmd_setup),
         ("postman", cmd_postman),
+        ("screenshots", cmd_screenshots),
         ("up", cmd_up),
         ("down", cmd_down),
         ("migrate", cmd_migrate),
