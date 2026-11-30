@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 SCHEMA_VERSION = 1
+_HASH = re.compile(r"^[0-9a-f]{64}$")
 SEVERITIES = ("low", "medium", "high", "critical")
 
 
@@ -81,6 +83,8 @@ class IncidentMessage:
     schema_version: int = SCHEMA_VERSION
     completed_by_event_id: str = ""
     suggested_changes: tuple[dict[str, str], ...] = ()
+    ruleset_hash: str = ""
+    rule_version: int = 0
 
     @property
     def dedupe_key(self) -> str:
@@ -101,6 +105,8 @@ class IncidentMessage:
             "last_event_time": self.last_event_time,
             "events": list(self.events),
             **({"completed_by_event_id": self.completed_by_event_id} if self.completed_by_event_id else {}),
+            **({"ruleset_hash": self.ruleset_hash} if self.ruleset_hash else {}),
+            **({"rule_version": self.rule_version} if self.rule_version else {}),
             **(
                 {"suggested_changes": [dict(s) for s in self.suggested_changes]}
                 if self.suggested_changes
@@ -157,6 +163,14 @@ def validate_message(data: Any) -> dict[str, Any]:
         not isinstance(completed_by, str) or completed_by not in {ev["event_id"] for ev in events}
     ):
         raise InvalidMessageError("completed_by_event_id must name one of the incident's events")
+    ruleset_hash = data.get("ruleset_hash")
+    if ruleset_hash is not None and (not isinstance(ruleset_hash, str) or not _HASH.match(ruleset_hash)):
+        raise InvalidMessageError("ruleset_hash must be a sha256 hex string")
+    rule_version = data.get("rule_version")
+    if rule_version is not None and (
+        not isinstance(rule_version, int) or isinstance(rule_version, bool) or rule_version < 1
+    ):
+        raise InvalidMessageError("rule_version must be a positive integer")
     if "suggested_changes" in data:
         from detector.suggestions import validate_suggestions
 

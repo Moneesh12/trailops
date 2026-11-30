@@ -2,6 +2,8 @@
 
 Environment variables:
   TRAILOPS_DEDUPE_TABLE, TRAILOPS_CHAIN_TABLE, TRAILOPS_INCIDENT_QUEUE_URL, TRAILOPS_SNS_TOPIC_ARN
+  Optional: TRAILOPS_RULES_BUCKET (+ TRAILOPS_RULES_KEY, TRAILOPS_RULES_TTL_SECONDS) to read the active
+  ruleset from a versioned S3 object; without it the bundled rules are used.
 Returns an SQS partial-batch response so only failed messages are retried (and eventually reach the DLQ).
 """
 
@@ -15,11 +17,18 @@ from urllib.parse import unquote_plus
 
 import boto3
 
-from detector.adapters.aws import DynamoChainStore, DynamoDedupeStore, S3Source, SnsNotifier, SqsSink
-from detector.chains import ChainEngine, load_chains
+from detector.adapters.aws import (
+    DynamoChainStore,
+    DynamoDedupeStore,
+    S3RuleStore,
+    S3Source,
+    SnsNotifier,
+    SqsSink,
+)
+from detector.chains import ChainEngine
 from detector.engine import Detector
 from detector.parser import ParseStats, parse_bytes
-from detector.rules import load_single_rules
+from detector.rulesets import RuleProvider
 
 log = logging.getLogger("trailops.lambda")
 log.setLevel(logging.INFO)
@@ -33,13 +42,23 @@ def build_detector(env: dict[str, str] | None = None, clients: dict[str, Any] | 
     clients = clients or {}
     dynamodb = clients.get("dynamodb") or boto3.client("dynamodb")
     chain_store = DynamoChainStore(env["TRAILOPS_CHAIN_TABLE"], dynamodb)
+    # Active ruleset: a versioned S3 object when TRAILOPS_RULES_BUCKET is set, else the bundled YAML.
+    rule_store = None
+    if env.get("TRAILOPS_RULES_BUCKET"):
+        rule_store = S3RuleStore(
+            env["TRAILOPS_RULES_BUCKET"],
+            env.get("TRAILOPS_RULES_KEY", "rules/active.json"),
+            clients.get("s3"),
+        )
+    provider = RuleProvider(rule_store, ttl_seconds=float(env.get("TRAILOPS_RULES_TTL_SECONDS", "60")))
     return Detector(
         dedupe=DynamoDedupeStore(env["TRAILOPS_DEDUPE_TABLE"], dynamodb),
         chain_store=chain_store,
-        single_rules=load_single_rules(),
-        chain_engine=ChainEngine(load_chains(), chain_store),
+        single_rules=[],
+        chain_engine=ChainEngine([], chain_store),
         sink=SqsSink(env["TRAILOPS_INCIDENT_QUEUE_URL"], clients.get("sqs")),
         notifier=SnsNotifier(env["TRAILOPS_SNS_TOPIC_ARN"], clients.get("sns")),
+        rules_provider=provider.get,
     )
 
 

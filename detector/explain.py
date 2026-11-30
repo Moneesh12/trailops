@@ -14,12 +14,15 @@ import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from app.config import ROOT
 from detector.adapters.local import LocalFileSource, MemoryChainStore, MemoryDedupeStore
-from detector.chains import ChainEngine, ChainRule, load_chains
+from detector.chains import ChainEngine, ChainRule
 from detector.engine import Detector
+from detector.factory import active_ruleset, local_rule_store
 from detector.models import Event, IncidentMessage, format_time
 from detector.parser import ParseStats, parse_bytes
-from detector.rules import SingleRule, load_single_rules
+from detector.rules import SingleRule
+from detector.rulesets import Ruleset, bundled_ruleset
 
 
 @dataclass
@@ -120,10 +123,16 @@ def _summary(msg: IncidentMessage) -> IncidentSummary:
     return IncidentSummary(msg.rule_id, msg.rule_type, msg.severity, msg.title, [dict(e) for e in msg.events])
 
 
-def explain_events(events: list[Event], verbose: bool = False) -> list[EventTrace]:
-    """Run events (in the given arrival order) through a fresh local detector and trace each decision."""
-    rules = load_single_rules()
-    chains = load_chains()
+def explain_events(
+    events: list[Event], verbose: bool = False, ruleset: Ruleset | None = None
+) -> list[EventTrace]:
+    """Run events (in the given arrival order) through a fresh local detector and trace each decision.
+
+    ``ruleset`` defaults to the bundled rules; the command line passes the currently active one.
+    """
+    ruleset = ruleset or bundled_ruleset()
+    rules = [r for r in ruleset.singles if r.enabled]
+    chains = [c for c in ruleset.chains if c.enabled]
     store = MemoryChainStore()
     engine = ChainEngine(chains, store)
     detector = Detector(MemoryDedupeStore(), store, rules, chain_engine=engine)
@@ -156,7 +165,7 @@ def explain_events(events: list[Event], verbose: bool = False) -> list[EventTrac
     return traces
 
 
-def explain_file(path: Path, verbose: bool = False) -> ExplainReport:
+def explain_file(path: Path, verbose: bool = False, ruleset: Ruleset | None = None) -> ExplainReport:
     """Parse a CloudTrail file/folder (records kept in file order = arrival order) and explain it."""
     stats = ParseStats()
     events: list[Event] = []
@@ -168,7 +177,7 @@ def explain_file(path: Path, verbose: bool = False) -> ExplainReport:
         parsed=stats.parsed,
         skipped=stats.skipped,
         skip_reasons=dict(stats.reasons),
-        traces=explain_events(events, verbose),
+        traces=explain_events(events, verbose, ruleset),
     )
 
 
@@ -235,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     if not path.exists():
         print(f"not found: {path}", file=sys.stderr)
         return 2
-    report = explain_file(path, args.verbose)
+    report = explain_file(path, args.verbose, active_ruleset(local_rule_store(ROOT)))
     if args.json:
         print(json.dumps({**asdict(report), "incidents": report.incident_ids}, indent=2))
     else:

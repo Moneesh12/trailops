@@ -208,3 +208,39 @@ class SnsNotifier:
     def notify(self, subject: str, body: str) -> None:
         clean = re.sub(r"[^\x20-\x7e]", " ", subject).strip()[:100] or "TrailOps alert"
         self.client.publish(TopicArn=self.topic_arn, Subject=clean, Message=body)
+
+
+class S3RuleStore:
+    """Active ruleset document as an object in a **versioned** S3 bucket (Phase 2).
+
+    ``publish`` writes a new object version and returns its ``VersionId``; ``load`` reads the latest
+    version and returns None if the object does not exist yet. Enable bucket versioning so every
+    published ruleset is kept.
+    """
+
+    MAX_BYTES = 1024 * 1024
+
+    def __init__(self, bucket: str, key: str = "rules/active.json", client: Any = None) -> None:
+        self.bucket = bucket
+        self.key = key
+        self.client = client or boto3.client("s3")
+
+    def load(self) -> dict | None:
+        try:
+            resp = self.client.get_object(Bucket=self.bucket, Key=self.key)
+        except self.client.exceptions.NoSuchKey:
+            return None
+        body = resp["Body"].read(self.MAX_BYTES + 1)
+        if len(body) > self.MAX_BYTES:
+            raise ValueError("ruleset object is too large")
+        return json.loads(body.decode("utf-8"))
+
+    def publish(self, doc: dict) -> str:
+        resp = self.client.put_object(
+            Bucket=self.bucket,
+            Key=self.key,
+            Body=json.dumps(doc, sort_keys=True).encode("utf-8"),
+            ContentType="application/json",
+            Metadata={"ruleset-hash": str(doc.get("hash", ""))},
+        )
+        return resp.get("VersionId") or str(doc.get("hash", ""))

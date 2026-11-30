@@ -123,3 +123,23 @@ class LogNotifier:
 
     def notify(self, subject: str, body: str) -> None:
         log.info("ALERT %s | %s", subject, body)
+
+
+class LocalFileRuleStore:
+    """Active ruleset document as a JSON file (``var/rules/active.json``), written atomically."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path)
+
+    def load(self) -> dict | None:
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+
+    def publish(self, doc: dict) -> str:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(doc, indent=2, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, self.path)
+        return str(doc.get("hash", ""))

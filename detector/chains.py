@@ -10,6 +10,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -21,10 +22,14 @@ from detector.rules import (
     RuleConfigError,
     Runbook,
     Technique,
+    check_keys,
     check_severity,
-    parse_condition,
+    parse_conditions,
+    parse_enabled,
     parse_mitre,
     parse_runbook,
+    text_list,
+    text_value,
 )
 from detector.suggestions import suggest_changes
 
@@ -59,39 +64,73 @@ class ChainRule:
     steps: tuple[Step, ...]
     mitre: tuple[Technique, ...] = ()
     runbook: Runbook | None = None
+    enabled: bool = True
 
     def relevant(self, event: Event) -> bool:
         """True if the event could be any step of this chain."""
         return any(step.matches(event) for step in self.steps)
 
 
-def load_chains(path: Path | None = None) -> list[ChainRule]:
-    """Load and validate chain rules from YAML."""
-    with open(path or RULES_DIR / "chains.yaml", encoding="utf-8") as fh:
-        doc = yaml.safe_load(fh) or {}
-    chains: list[ChainRule] = []
-    for raw in doc.get("chains", []):
-        try:
-            steps = tuple(
-                Step(tuple(s["event_names"]), tuple(parse_condition(c) for c in s.get("conditions", [])))
-                for s in raw["steps"]
-            )
-            if len(steps) < 2:
-                raise RuleConfigError(f"chain {raw['id']} needs at least 2 steps")
-            chains.append(
-                ChainRule(
-                    id=raw["id"],
-                    title=raw["title"],
-                    severity=check_severity(raw["severity"], raw["id"]),
-                    window=timedelta(minutes=float(raw["window_minutes"])),
-                    steps=steps,
-                    mitre=parse_mitre(raw.get("mitre"), raw["id"]),
-                    runbook=parse_runbook(raw.get("runbook"), raw["id"]),
+CHAIN_KEYS = {"id", "title", "severity", "window_minutes", "steps", "mitre", "runbook", "enabled"}
+STEP_KEYS = {"event_names", "conditions"}
+MAX_STEPS = 10
+MIN_WINDOW_MINUTES = 1
+MAX_WINDOW_MINUTES = 24 * 60
+
+
+def parse_chain(raw: Any) -> ChainRule:
+    """Validate one chain rule mapping (the same schema as the rule files)."""
+    if not isinstance(raw, dict):
+        raise RuleConfigError("a chain must be a YAML mapping")
+    chain_id = raw.get("id")
+    try:
+        check_keys(raw, CHAIN_KEYS, f"chain {chain_id}")
+        raw_steps = raw["steps"]
+        if not isinstance(raw_steps, list) or not 2 <= len(raw_steps) <= MAX_STEPS:
+            raise RuleConfigError(f"chain {chain_id} needs between 2 and {MAX_STEPS} steps")
+        steps = []
+        for n, s in enumerate(raw_steps, start=1):
+            if not isinstance(s, dict):
+                raise RuleConfigError(f"chain {chain_id} step {n} must be a mapping")
+            check_keys(s, STEP_KEYS, f"chain {chain_id} step {n}")
+            steps.append(
+                Step(
+                    text_list(s["event_names"], f"chain {chain_id} step {n} event_names"),
+                    parse_conditions(s.get("conditions"), f"chain {chain_id} step {n}"),
                 )
             )
-        except KeyError as exc:
-            raise RuleConfigError(f"chain missing key {exc}: {raw}") from exc
-    return chains
+        window = raw["window_minutes"]
+        if isinstance(window, bool) or not isinstance(window, (int, float)):
+            raise RuleConfigError(f"chain {chain_id}: window_minutes must be a number")
+        if not MIN_WINDOW_MINUTES <= window <= MAX_WINDOW_MINUTES:
+            raise RuleConfigError(
+                f"chain {chain_id}: window_minutes must be between "
+                f"{MIN_WINDOW_MINUTES} and {MAX_WINDOW_MINUTES}"
+            )
+        return ChainRule(
+            id=text_value(raw["id"], "id"),
+            title=text_value(raw["title"], "title"),
+            severity=check_severity(raw["severity"], chain_id),
+            window=timedelta(minutes=float(window)),
+            steps=tuple(steps),
+            mitre=parse_mitre(raw.get("mitre"), chain_id),
+            runbook=parse_runbook(raw.get("runbook"), chain_id),
+            enabled=parse_enabled(raw, chain_id),
+        )
+    except KeyError as exc:
+        raise RuleConfigError(f"chain {chain_id}: missing key {exc}") from exc
+
+
+def load_chain_dicts(path: Path | None = None) -> list[dict]:
+    """The raw chain mappings of a chain YAML file (safe_load)."""
+    with open(path or RULES_DIR / "chains.yaml", encoding="utf-8") as fh:
+        doc = yaml.safe_load(fh) or {}
+    return list(doc.get("chains", []))
+
+
+def load_chains(path: Path | None = None) -> list[ChainRule]:
+    """Load and validate chain rules from a YAML file (default: the bundled ``chains.yaml``)."""
+    return [parse_chain(raw) for raw in load_chain_dicts(path)]
 
 
 def find_matches(chain: ChainRule, events: list[Event]) -> list[list[Event]]:
@@ -161,11 +200,15 @@ class ChainEngine:
     """Stateful chain evaluator backed by a ChainStore (memory locally, DynamoDB in AWS)."""
 
     def __init__(self, chains: list[ChainRule], store: ChainStore) -> None:
-        self.chains = chains
         self.store = store
-        self.ttl_seconds = int(max((c.window for c in chains), default=timedelta(0)).total_seconds())
         self._watermark: datetime | None = None
         self._emitted: set[str] = set()
+        self.set_chains(chains)
+
+    def set_chains(self, chains: list[ChainRule]) -> None:
+        """Replace the active chains (disabled ones are ignored); stored events and state are kept."""
+        self.chains = [c for c in chains if c.enabled]
+        self.ttl_seconds = int(max((c.window for c in self.chains), default=timedelta(0)).total_seconds())
 
     def process(self, event: Event) -> list[IncidentMessage]:
         """Store the event if relevant and return any chain incidents it completes."""

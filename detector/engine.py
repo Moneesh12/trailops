@@ -5,13 +5,14 @@ from __future__ import annotations
 import itertools
 import logging
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 
 from detector.chains import ChainEngine
 from detector.models import Event, IncidentMessage, format_time
 from detector.ports import ChainStore, DedupeStore, IncidentSink, Notifier
 from detector.rules import SingleRule
+from detector.rulesets import Ruleset
 from detector.suggestions import suggest_changes
 
 log = logging.getLogger("trailops.engine")
@@ -58,27 +59,57 @@ class Detector:
         chain_engine: ChainEngine | None = None,
         sink: IncidentSink | None = None,
         notifier: Notifier | None = None,
+        rules_provider: Callable[[], Ruleset] | None = None,
     ) -> None:
         self.dedupe = dedupe
-        self.single_rules = single_rules
+        self.single_rules = [r for r in single_rules if r.enabled]
         self.chain_engine = chain_engine or ChainEngine([], chain_store)
         self.sink = sink
         self.notifier = notifier
         self.stats = RunStats()
         self._arrivals = itertools.count()
+        self.rules_provider = rules_provider
+        self.ruleset_hash = ""
+        self.rule_versions: dict[str, int] = {}
+        if rules_provider is not None:
+            self._apply(rules_provider())
+
+    def _apply(self, ruleset: Ruleset) -> None:
+        """Switch to ``ruleset`` (dedupe and chain state are kept; disabled rules are ignored)."""
+        self.single_rules = [r for r in ruleset.singles if r.enabled]
+        self.chain_engine.set_chains(list(ruleset.chains))
+        self.ruleset_hash = ruleset.hash
+        self.rule_versions = dict(ruleset.versions)
+        log.info("detector now uses ruleset %s", ruleset.hash[:12])
+
+    def _refresh_rules(self) -> None:
+        if self.rules_provider is not None:
+            ruleset = self.rules_provider()
+            if ruleset.hash != self.ruleset_hash:
+                self._apply(ruleset)
 
     def process_event(self, event: Event) -> list[IncidentMessage]:
         """Process one event. Duplicate event ids produce nothing."""
         self.stats.events_seen += 1
+        self._refresh_rules()
         event = replace(event, arrival=self._arrival_key())
         if self.dedupe.seen_before(event.event_id):
             self.stats.duplicates += 1
             return []
         messages = [single_incident(r, event) for r in self.single_rules if r.matches(event)]
         messages.extend(self.chain_engine.process(event))
+        messages = [self._stamp(m) for m in messages]
         for msg in messages:
             self._emit(msg)
         return messages
+
+    def _stamp(self, msg: IncidentMessage) -> IncidentMessage:
+        """Record which ruleset (and rule version) produced the incident; neither affects the dedupe key."""
+        if not self.ruleset_hash:
+            return msg
+        return replace(
+            msg, ruleset_hash=self.ruleset_hash, rule_version=self.rule_versions.get(msg.rule_id, 0)
+        )
 
     def _arrival_key(self) -> str:
         """Sortable receive-order key: wall clock (ns) + in-process counter (stable across invocations)."""

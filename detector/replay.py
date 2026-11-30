@@ -8,15 +8,16 @@ from pathlib import Path
 
 from app.config import ROOT, load_yaml_config
 from detector.adapters.local import LocalFileSource
-from detector.factory import build_local_detector
+from detector.factory import build_local_detector, local_rule_store
 from detector.parser import ParseStats, parse_bytes
+from detector.ports import RuleStore
 
 log = logging.getLogger("trailops.replay")
 
 
-def replay(path: Path, spool_dir: Path) -> dict:
-    """Replay a file or folder; returns a summary dict."""
-    detector = build_local_detector(spool_dir)
+def replay(path: Path, spool_dir: Path, rule_store: RuleStore | None = None) -> dict:
+    """Replay a file or folder; returns a summary dict. ``rule_store=None`` uses the bundled rules."""
+    detector = build_local_detector(spool_dir, rule_store)
     pstats = ParseStats()
     events = []
     for _name, blob in LocalFileSource(path).read_logs():
@@ -42,7 +43,7 @@ def main() -> None:
     target = Path(args.file)
     if not target.is_absolute():
         target = ROOT / target
-    summary = replay(target, spool)
+    summary = replay(target, spool, local_rule_store(ROOT))
     print(f"records={summary['records']} parsed={summary['parsed']} skipped={summary['skipped']}")
     print(f"incidents published: {len(summary['incidents'])} {summary['incidents']}")
 

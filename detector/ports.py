@@ -53,6 +53,18 @@ class IncidentSource(Protocol):
     def reject(self, receipt: str, reason: str) -> None: ...
 
 
+class RuleStore(Protocol):
+    """Where the active detection ruleset document lives (a file locally, a versioned S3 object in AWS)."""
+
+    def load(self) -> dict | None:
+        """The active ruleset document, or None if nothing has been published yet (use the bundled rules)."""
+        ...
+
+    def publish(self, doc: dict) -> str:
+        """Make ``doc`` the active document; return a store-specific version id (S3 VersionId, file hash)."""
+        ...
+
+
 class Notifier(Protocol):
     """Human-facing alert channel."""
 
