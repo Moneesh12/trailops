@@ -135,6 +135,12 @@ def cmd_up(_: argparse.Namespace) -> None:
     """Start postgres, run migrations + seed, then api, consumer, web."""
     if not (ROOT / ".env").exists():
         cmd_setup(argparse.Namespace())
+    # Create the bind-mounted folders as the host user first; otherwise Docker (root) creates them on Linux
+    # and the host-side replay cannot write into them.
+    for sub in ("spool", "spool/rejected", "rules", "corpus"):
+        folder = ROOT / "var" / sub
+        folder.mkdir(parents=True, exist_ok=True)
+        folder.chmod(0o777)
     docker_compose("up", "-d", "--build", "postgres")
     wait_for_postgres()
     cmd_migrate(argparse.Namespace())
