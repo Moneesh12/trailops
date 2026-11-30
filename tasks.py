@@ -28,6 +28,7 @@ VENV = ROOT / ".venv"
 VENV_PY = VENV / ("Scripts/python.exe" if IS_WIN else "bin/python")
 NPM = "npm.cmd" if IS_WIN else "npm"
 NPX = "npx.cmd" if IS_WIN else "npx"
+NEWMAN_IMAGE = "postman/newman:6.1.3-alpine"  # official image, pinned tag
 API_URL = "http://127.0.0.1:8000"
 
 
@@ -248,7 +249,7 @@ def cmd_screenshots(_: argparse.Namespace) -> None:
 
 
 def cmd_postman(_: argparse.Namespace) -> None:
-    """Run the Postman collection with newman against a running stack (starts it, replays the fixture)."""
+    """Run the Postman collection with newman (Docker image) against a running stack (starts it, replays the fixture)."""
     cmd_up(argparse.Namespace())
     run([py(), "-m", "detector.replay", "tests/fixtures/scenario_attack.json"], env=app_env())
     env = load_env()
@@ -264,17 +265,32 @@ def cmd_postman(_: argparse.Namespace) -> None:
     tmp_dir.mkdir(exist_ok=True)
     tmp_env = tmp_dir / "postman_env.local.json"  # var/ is git-ignored
     tmp_env.write_text(json.dumps(env_doc), encoding="utf-8")
+    # newman runs from its official Docker image (pinned tag) so it is not an npm dependency (its tree fails `npm audit`).
+    # Linux: host network. Docker Desktop (Windows/macOS): reach the host through host.docker.internal.
+    base_url = "http://127.0.0.1:8000"
+    network = ["--network", "host"]
+    if sys.platform in ("win32", "darwin"):
+        base_url = "http://host.docker.internal:8000"
+        network = []
     try:
         run(
             [
-                NPX,
-                "newman",
+                "docker",
                 "run",
-                str(ROOT / "postman/trailops.postman_collection.json"),
+                "--rm",
+                *network,
+                "-v",
+                f"{ROOT / 'postman'}:/etc/newman/postman:ro",
+                "-v",
+                f"{tmp_env}:/etc/newman/env.json:ro",
+                NEWMAN_IMAGE,
+                "run",
+                "/etc/newman/postman/trailops.postman_collection.json",
                 "-e",
-                str(tmp_env),
-            ],
-            cwd=WEB,
+                "/etc/newman/env.json",
+                "--env-var",
+                f"baseUrl={base_url}",
+            ]
         )
     finally:
         tmp_env.unlink(missing_ok=True)

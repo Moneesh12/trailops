@@ -22,7 +22,7 @@ its password from `APP_DB_PASSWORD`. The API and consumer connect as this role. 
 ## Other
 - `tasks.py postman` was added (not in the CLAUDE.md command list) so newman runs the same way locally and in CI.
 - Web token is stored in `sessionStorage` (cleared with the tab). An httpOnly cookie would be safer against XSS but needs CSRF handling; out of scope for Phase 1.
-- `web/package.json` `overrides` pin patched versions of newman's transitive dependencies (lodash, underscore, handlebars, flatted, node-forge, uuid) to clear their advisories.
+- newman is not an npm dependency: its tree failed `npm audit --audit-level=high` (faker, qs, jose chains), so `tasks.py postman` runs the official `postman/newman:6.1.3-alpine` Docker image instead. The audit gate stays at `high`.
 
 ## Part 10: optional message fields instead of a schema bump
 `arrival_rank` (per event) and `completed_by_event_id` are additive and optional, so the message stays `schema_version: 1` and the consumer

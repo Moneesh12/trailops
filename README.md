@@ -188,7 +188,7 @@ Playwright + newman, `pip-audit`, `npm audit` and gitleaks. The STRIDE review â€
 - Detection covers 5 single-event rules and 3 chains; there is no baselining, multi-account support or ML.
 - Dedupe claims an event id before incidents are published; a crash between those two steps could lose that incident on retry (acceptable for a lab, noted for Phase 2).
 - The login rate limit is in-memory (per API process). Tokens are kept in `sessionStorage`.
-- Open dependency-audit item: a dev-only advisory in `newman`'s dependency tree â€” see [docs/questions.md](docs/questions.md).
+- The Postman collection runs through newman's official Docker image (pinned), so Docker is needed for `python tasks.py postman`.
 - The audit log is append-only but not yet tamper-evident; a hash-chain add-on is planned as a separate spec.
 - CI has not yet run on GitHub (no remote configured).
 

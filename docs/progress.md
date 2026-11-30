@@ -16,12 +16,12 @@ Now: 421 Python tests, 85 Vitest, two Playwright journeys and newman (34 request
 **Not done / skipped (and why):**
 - **Phase 2 (AWS, steps A1-A5) was not started** - by design; it needs a human and a real AWS account. `docs/aws-setup.md` is a checklist, not a record of work done.
 - **CI has never run on GitHub** (this folder has no remote). The workflow file is validated as YAML and every step was run locally, but the first real run may need small fixes.
-- **`npm audit --audit-level=high` is not clean for dev tooling** (newman -> faker advisory, no non-breaking fix). Shipped dependencies are clean. I did not relax the gate; see `docs/questions.md`.
+- `npm audit --audit-level=high` is clean: newman now runs from its pinned official Docker image instead of npm (see `docs/questions.md`, `docs/decisions.md`). The gate was not relaxed.
 - Screenshots in the README are a placeholder.
 - **gitleaks was not run locally** (not installed); I only checked by hand that no `.env` is tracked and no generated secret value appears in committed files. CI runs gitleaks.
 
 **Check these first:**
-1. `docs/questions.md` - the open npm-audit decision (accept / replace newman / pin) and the port 5433 note.
+1. `docs/questions.md` - the port 5433 note.
 2. Run `python tasks.py demo-local`, then try the journey in the browser (README "Run it"), including a manager trying to approve their own change.
 3. Push to GitHub and watch the first CI run (pip-audit, npm audit and gitleaks results especially).
 4. Everything in the fixtures and YAML rules is **unverified against real CloudTrail events** - compare in Phase 2 step A3 before trusting any detection claim.
@@ -86,7 +86,7 @@ Known limitation: dedupe claims an event id before incidents are published, so a
 ### Part 9 - done
 GitHub Actions workflow (ruff, pytest with a Postgres service, moto, web lint/typecheck/Vitest/build, Playwright + newman, pip-audit, npm audit, gitleaks), README, runbook
 ("DLQ alarm fired", "change execution failed"), postmortem template, architecture and AWS setup docs, results (measured numbers only), pinned versions (Python base image pinned to an exact patch version).
-Dependency audit: pip-audit clean; npm `overrides` fixed newman's transitive advisories except one dev-only faker advisory (open question, gate not relaxed).
+Dependency audit: pip-audit and npm audit clean (newman runs from a pinned Docker image, not npm).
 
 Clean-clone check (2026-11-29): `git clone` into a temp folder, `python tasks.py setup`, then `python tasks.py demo-local` -> stack up, 4 incidents (C1, C2, R2, R4) once each, second replay added nothing.
 Measured coverage: 90 % of `detector` + `app` lines with all 190 Python tests (not a target, just a report).
