@@ -12,6 +12,7 @@ from psycopg import sql
 
 from app.config import Settings, get_settings
 from app.db.migrate import migrate
+from app.rules_repo import seed_rule_versions
 
 # Roles are cluster-wide: setting a different password here would break a running dev stack that shares this
 # Postgres. Reuse the configured APP_DB_PASSWORD when there is one; CI (no .env) falls back to a test value.
@@ -104,6 +105,7 @@ def password_hashes() -> dict[str, str]:
 @pytest.fixture
 def seeded(db: TestDb, password_hashes: dict[str, str]) -> TestDb:
     with psycopg.connect(db.owner_dsn) as conn:
+        seed_rule_versions(conn)
         for username, hashed in password_hashes.items():
             conn.execute(
                 "INSERT INTO users (username, role, password_hash) VALUES (%s, %s, %s)",

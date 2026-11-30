@@ -20,8 +20,9 @@ def insert_incident(conn: psycopg.Connection, message: dict[str, Any]) -> int | 
     validate_message(message)
     row = conn.execute(
         "INSERT INTO incidents (dedupe_key, rule_id, rule_type, severity, title, principal_arn, account_id, "
-        "region, first_event_time, last_event_time, completed_by_event_id, suggested_changes) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+        "region, first_event_time, last_event_time, completed_by_event_id, suggested_changes, "
+        "ruleset_hash, rule_version) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
         "ON CONFLICT (dedupe_key) DO NOTHING RETURNING id",
         (
             message["dedupe_key"], message["rule_id"], message["rule_type"], message["severity"],
@@ -29,6 +30,8 @@ def insert_incident(conn: psycopg.Connection, message: dict[str, Any]) -> int | 
             message["first_event_time"], message["last_event_time"],
             message.get("completed_by_event_id"),
             Jsonb(message.get("suggested_changes", [])),
+            message.get("ruleset_hash"),
+            message.get("rule_version"),
         ),
     ).fetchone()  # fmt: skip
     if row is None:

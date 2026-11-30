@@ -10,6 +10,7 @@ import psycopg
 from app.config import ROOT, Settings, get_settings
 from app.db.audit import append_audit
 from app.db.conn import connect
+from app.rules_repo import seed_rule_versions
 from detector.corpus import seed_corpus_from
 from detector.factory import CORPUS_DIR
 
@@ -49,7 +50,9 @@ def seed(settings: Settings) -> list[str]:
         ("manager1", "manager", settings.seed_manager1_password),
     ]
     with connect(settings.dsn) as conn:
-        return seed_users(conn, users)
+        created = seed_users(conn, users)
+        seed_rule_versions(conn)  # version 1 of every rule from the bundled YAML (idempotent)
+        return created
 
 
 def seed_backtest_corpus() -> int:

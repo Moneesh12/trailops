@@ -20,7 +20,8 @@ router = APIRouter(prefix="/incidents", tags=["incidents"])
 _SELECT = (
     "SELECT i.id, i.rule_id, i.rule_type, i.severity, i.title, i.principal_arn, i.account_id, i.region, "
     "i.first_event_time, i.last_event_time, i.status, u.username AS assignee, i.problem_id, "
-    "i.created_at, i.updated_at, i.completed_by_event_id, t.acknowledged_at, t.resolved_at "
+    "i.created_at, i.updated_at, i.completed_by_event_id, i.ruleset_hash, i.rule_version, "
+    "t.acknowledged_at, t.resolved_at "
     "FROM incidents i LEFT JOIN users u ON u.id = i.assignee "
     "LEFT JOIN incident_timings t ON t.incident_id = i.id"
 )
