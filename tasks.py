@@ -249,7 +249,7 @@ def cmd_screenshots(_: argparse.Namespace) -> None:
 
 
 def cmd_postman(_: argparse.Namespace) -> None:
-    """Run the Postman collection with newman (Docker image) against a running stack (starts it, replays the fixture)."""
+    """Run the Postman collection with newman (Docker image) against a running stack."""
     cmd_up(argparse.Namespace())
     run([py(), "-m", "detector.replay", "tests/fixtures/scenario_attack.json"], env=app_env())
     env = load_env()
@@ -265,7 +265,7 @@ def cmd_postman(_: argparse.Namespace) -> None:
     tmp_dir.mkdir(exist_ok=True)
     tmp_env = tmp_dir / "postman_env.local.json"  # var/ is git-ignored
     tmp_env.write_text(json.dumps(env_doc), encoding="utf-8")
-    # newman runs from its official Docker image (pinned tag) so it is not an npm dependency (its tree fails `npm audit`).
+    # newman runs from its official Docker image (pinned tag), not npm: its npm tree fails `npm audit`.
     # Linux: host network. Docker Desktop (Windows/macOS): reach the host through host.docker.internal.
     base_url = "http://127.0.0.1:8000"
     network = ["--network", "host"]
