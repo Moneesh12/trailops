@@ -147,3 +147,19 @@ Found while building: the screenshot stack shared `var/rules/active.json` with t
 "detector reports a different ruleset although nothing was published" as a mismatch.
 Not done / limits: only existing rules can be edited (spec); the corpus locally is small (fixtures + replays); nothing was run against real AWS (S3 store is moto-tested only);
 the open `npm audit` item for the dev-only `newman` chain in `docs/questions.md` is unchanged.
+
+## Phase 2 (AWS) - status as of 2026-11-30
+
+Done by hand in a dedicated sandbox account, with the human present (console steps; see `docs/aws-a1-commands.md` for the equivalent CLI):
+- **A1** trail, trail bucket (30-day expiry), S3 -> SQS notification, queue + DLQ, DynamoDB tables with TTL, SNS email, incidents queue + DLQ, versioned rules bucket, tagged lab user with no permissions, DLQ alarms.
+- **A2** detector Lambda (`package-lambda` zip, SQS trigger with partial batch response), narrow app identity; the local app runs with `TRAILOPS_MODE=aws` (compose now reads the mode from `.env`).
+- **A3 (partly)** real CloudTrail records parsed with nothing skipped (37 of 37 in the first file); real R3 and R4 detections matched the fixtures' field names. Full comparison of every rule's event names is not done.
+- **A4** live journey worked once: `CreateAccessKey` on the lab user -> R4 incident -> suggested change -> analyst proposed -> manager approved -> key `Inactive` in IAM.
+- **A5 not done** (Stratus Red Team measurements). Nothing in `docs/results.md` is a benchmark.
+
+Findings and open items:
+- The first real detections were the owner's own setup actions as root (R3 on a bucket policy, R4 on a key). R3 fires on any `PutBucketPolicy`, so it flags harmless policy edits by design.
+- Real console user agents arrive wrapped in square brackets; the parser keeps them as is.
+- The Lambda logs a harmless `AccessDenied` for `s3:ListBucket` on the rules bucket until the first ruleset is published (S3 reports a missing object that way); it falls back to the bundled rules.
+- The local database still contains the demo fixture incidents next to the real ones, so the SLA summary shows them as breached.
+- Teardown (`docs/aws-setup.md`) is still to do when the lab is finished.

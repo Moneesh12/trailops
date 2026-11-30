@@ -19,3 +19,7 @@ These are software test results on **hand-written fixtures**. They say nothing a
 ## Phase 2 (real AWS) — not measured yet
 
 Detection rate, event-to-alert latency and duplicates after reprocessing are **not measured**. They will be recorded here after Phase 2 step A5 (Stratus Red Team).
+
+## Live observation (single run, not a benchmark)
+
+One manual run on 2026-11-30: a `CreateAccessKey` event timestamped 13:24:31 UTC appeared as incident #129 in the console with `created_at` 13:26:07 UTC, about 1 min 36 s later, and the alert email arrived in the same period. This is one sample with the owner watching, so it says nothing about typical latency. A5 (Stratus Red Team, several techniques, reprocessing for duplicates) has not been run.
