@@ -10,7 +10,8 @@ Measured: 190 Python tests pass (90 % line coverage of `detector` + `app`), 26 V
 
 **Extensions (2026-11-29/30, requested by the human):** Part 10 explainable detections, 11 MITRE ATT&CK coverage, 12 suggested changes,
 13 ITIL SLA metrics, 14 rule runbooks, then a polish pass (reproducible screenshots, threat model, SECURITY.md, ADRs, README rewrite).
-Now: 289 Python tests, 56 Vitest, Playwright journey and newman (36/36) pass locally.
+Part 15 (2026-11-30): detection rules as change-managed artifacts with backtest (see below).
+Now: 421 Python tests, 85 Vitest, two Playwright journeys and newman (34 requests, 66 assertions) pass locally.
 
 **Not done / skipped (and why):**
 - **Phase 2 (AWS, steps A1-A5) was not started** - by design; it needs a human and a real AWS account. `docs/aws-setup.md` is a checklist, not a record of work done.
@@ -42,6 +43,7 @@ Now: 289 Python tests, 56 Vitest, Playwright journey and newman (36/36) pass loc
 - [x] Part 12 - Suggested changes / smart prefill (extension)
 - [x] Part 13 - ITIL SLA metrics (extension)
 - [x] Part 14 - Rule runbooks (extension)
+- [x] Part 15 - Detection rules as change-managed artifacts, with backtest (extension)
 
 ## Log
 
@@ -128,3 +130,20 @@ reviewers (hero screenshot, highlights with links to the tests that prove them, 
 mitigations and residual risk), `SECURITY.md`, `docs/adr/` (7 decision records). Small UI fixes found in the screenshots: badges no longer wrap,
 monospace ids no longer break mid-word, change justification in normal font.
 Still not possible from here: CI badges (no GitHub remote yet) and a demo GIF (needs ffmpeg or manual recording).
+
+### Part 15 - done (extension, 2026-11-30): detection rules as change-managed artifacts, with backtest
+Built in six committed steps. **A** loader split (`parse_single_rule` / `parse_chain`, `enabled` flag, size/list caps, no regex, `safe_load` + no aliases),
+`RuleStore` port with `LocalFileRuleStore` and a versioned `S3RuleStore` (moto-tested), `RuleProvider` (cache, bundled fallback, last-good on failure), detector switches
+rulesets without losing state, incident messages carry `ruleset_hash` / `rule_version`; the Lambda reads the S3 ruleset when `TRAILOPS_RULES_BUCKET` is set.
+**B** corpus (content-addressed `var/corpus`, hash, limits; fixtures copied at seed time; replay archives raw files) and the pure, deterministic backtest
+(added / removed / changed / unchanged, deadline, isolation tests). **C** migration `005` (`rule_versions` with one-active index and immutability trigger, `rule_backtests`,
+`rule_publications`, generalised `changes`, ruleset fields on incidents), seeded version 1. **D** `GET /api/rules`, `/rules/{id}`, `POST /rules/{id}/backtest`,
+`update_rule` changes with four-eyes, approval refused with 409 `backtest_missing` / `backtest_stale`, atomic activation + audit, publish after commit with
+published/failed record and retry (`POST /api/rules/publish`, `tasks.py publish-rules`), sync status (in sync / awaiting report / mismatch / publish failed / not published).
+**E** Rules screens (list with sync banner and "disabled — coverage gap", rule detail with YAML editor, backtest diff, submit as change, rollback by loading an older
+version) and backtest results on Changes with re-run. **F** Playwright journey (edit R4 → backtest → submit → manager approves → active → replay uses the new rule),
+Postman requests, ADR 0008, README, architecture, threat model, aws-setup (rules bucket + IAM), runbook, screenshots.
+Found while building: the screenshot stack shared `var/rules/active.json` with the dev stack (now set aside during `tasks.py screenshots`), which also led to flagging
+"detector reports a different ruleset although nothing was published" as a mismatch.
+Not done / limits: only existing rules can be edited (spec); the corpus locally is small (fixtures + replays); nothing was run against real AWS (S3 store is moto-tested only);
+the open `npm audit` item for the dev-only `newman` chain in `docs/questions.md` is unchanged.

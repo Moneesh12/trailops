@@ -28,6 +28,7 @@ Business logic imports no `boto3`. Protocols live in `detector/ports.py`.
 | `IncidentSink` / `IncidentSource` | `SpoolSink` / `SpoolSource` (`var/spool/*.json`, `rejected/`) | `SqsSink` / `SqsSource` (reject → DLQ with reason) |
 | `Notifier` | `LogNotifier` | `SnsNotifier` |
 | `Remediator` | `FakeRemediator` | `IamRemediator` |
+| `RuleStore` (active ruleset document) | `LocalFileRuleStore` (`var/rules/active.json`) | `S3RuleStore` (versioned object) |
 
 `TRAILOPS_MODE=local|aws` selects the implementations (`app/main.py`, `app/consumer.py`; the Lambda is wired in `detector/lambda_handler.py`).
 
@@ -47,6 +48,27 @@ Business logic imports no `boto3`. Protocols live in `detector/ports.py`.
 older producers may omit them). Migration `002` stores both; the API returns them; the incident screen's `EventTimeline` sorts by event
 time or arrival and explains late delivery. `detector/explain.py` (`tasks.py explain`) re-runs a file through a fresh local detector and
 traces every decision, including near misses (`Condition.why_not`). The dedupe key does not depend on arrival, so replays stay idempotent.
+
+## Rule management (Part 15)
+
+Rules are data with versions. `rule_versions` holds every version (immutable content, one active per rule); the bundled YAML is seeded as
+version 1. A *ruleset document* (`detector/rulesets.py`) is the active version of every rule plus a sha256 of its contents; the detector gets it
+from a `RuleProvider` (cached, falls back to the bundled rules, keeps the last good ruleset if the store fails) and switches rulesets between
+events without losing dedupe/chain state. Incident messages carry the optional `ruleset_hash` / `rule_version`.
+
+```
+analyst edits YAML ─► POST /rules/{id}/backtest ─► validate (safe_load, schema, frozen fields) ─► draft version
+                                                  └► corpus (EventSource) ─► detector × 2 (current, proposed; in-memory, deadline) ─► diff
+                                                                                              stored: counts, examples, corpus/ruleset hashes
+POST /changes {update_rule} ─► proposed ─► manager (≠ proposer) approves
+   one transaction: lock ─► backtest present? fresh? (corpus hash, active hash, proposed hash) ─► supersede old, activate new ─► audit
+   after commit:    RuleStore.publish(ruleset) ─► rule_publications (published | failed) ─► detector reads it (cache TTL)
+Rules screen: approved version  vs  published  vs  version in the detector's last incident  ─► in sync | awaiting report | mismatch | publish failed
+```
+
+Backtests run the *pure* detector core with fresh in-memory stores, no sink, no notifier and no provider, so they cannot touch live dedupe or
+chain state or create incidents (tested). The corpus (`detector/corpus.py`) is read through the `EventSource` port (`var/corpus` locally; the
+CloudTrail bucket in AWS) and hashed by content, so renaming files does not change it.
 
 ## Application
 

@@ -65,4 +65,19 @@ test("capture README screenshots", async ({ page }) => {
   await page.getByRole("link", { name: "Audit log" }).click();
   await expect(page.getByRole("table", { name: "Audit entries" })).toContainText("change.executed");
   await page.screenshot({ path: `${OUT}/09-audit-log.png` });
+
+  // detection rules as change-managed artifacts: list, then an edit with its backtest diff
+  await page.getByRole("link", { name: "Rules" }).click();
+  await expect(page.getByRole("table", { name: "Rules" })).toBeVisible();
+  await expect(page.getByTestId("sync-banner")).toBeVisible();
+  await page.screenshot({ path: `${OUT}/10-rules.png` });
+  await page.getByRole("link", { name: "R4", exact: true }).click();
+  const editor = page.getByLabel("Rule YAML");
+  const current = await editor.inputValue();
+  await editor.fill(current.replace(/severity: \w+/, "severity: critical"));
+  await page.getByRole("button", { name: "Run backtest" }).click();
+  await expect(page.getByTestId("backtest-summary")).toBeVisible();
+  await page.locator(".card").filter({ has: page.getByTestId("backtest-summary") }).screenshot({
+    path: `${OUT}/11-backtest-diff.png`,
+  });
 });

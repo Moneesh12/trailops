@@ -47,3 +47,14 @@ Summary numbers are computed in Python over all incidents (fine at lab scale; wo
 Runbooks are part of each rule's YAML (required and validated) so a new rule cannot ship without guidance, and the generated coverage
 document stays in sync. Containment steps must start with "In TrailOps:" or "Manual:" (tested), and in-app steps may only promise what the tool
 does (deactivate an access key, link to a problem). The guidance is generic and written by us, not taken from an external playbook.
+
+## Part 15: rule change management (see ADR 0008)
+- id, title, ATT&CK mapping and runbook are frozen in proposed versions so the generated coverage document (built from the repo YAML) and the
+  runbooks cannot drift from the active rules. Creating new rules is out of scope for this version.
+- One open `update_rule` change per rule; activating a rule invalidates other pending backtests (they re-run), enforced by comparing the active
+  ruleset hash, so concurrent approvals cannot interleave (advisory lock in the activation transaction).
+- The backtest diff has a fourth bucket, *changed* (same rule + dedupe key, different severity/title/events), so a severity edit is not shown as
+  a remove + add.
+- Corpus files are content-addressed in `var/corpus` (fixtures copied at seed time, every replayed file archived) instead of mounting `tests/` into the API container.
+- `var/rules/active.json` is shared by every local stack that mounts `./var` (`tasks.py screenshots` sets it aside while it runs). If a database is reset,
+  a stale file can remain: the Rules screen reports it as a mismatch once the detector reports an incident.

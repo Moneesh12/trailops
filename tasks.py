@@ -200,7 +200,8 @@ def cmd_e2e(_: argparse.Namespace) -> None:
     cmd_up(argparse.Namespace())
     run([py(), "-m", "detector.replay", "tests/fixtures/scenario_attack.json"], env=app_env())
     run([NPX, "playwright", "install", "chromium"], cwd=WEB)
-    run([NPM, "run", "e2e"], cwd=WEB, env={**load_env(), "E2E_BASE_URL": "http://127.0.0.1:5173"})
+    env = {**load_env(), "E2E_BASE_URL": "http://127.0.0.1:5173", "E2E_PYTHON": py()}
+    run([NPM, "run", "e2e"], cwd=WEB, env=env)
 
 
 SCREENSHOT_PROJECT = "trailops-shots"
@@ -219,6 +220,11 @@ def cmd_screenshots(_: argparse.Namespace) -> None:
     """
     docker_compose("stop")
     os.environ["COMPOSE_PROJECT_NAME"] = SCREENSHOT_PROJECT
+    # The published ruleset lives in var/rules (shared with your stack): set it aside
+    # so the demo uses the bundled rules.
+    rules_dir, aside = ROOT / "var" / "rules", ROOT / "var" / "rules.screenshots-backup"
+    if rules_dir.exists():
+        rules_dir.rename(aside)
     try:
         cmd_up(argparse.Namespace())
         for fixture in SCREENSHOT_FIXTURES:
@@ -233,6 +239,10 @@ def cmd_screenshots(_: argparse.Namespace) -> None:
     finally:
         docker_compose("down", "-v")
         del os.environ["COMPOSE_PROJECT_NAME"]
+        if rules_dir.exists():
+            shutil.rmtree(rules_dir)  # the demo's own published rules
+        if aside.exists():
+            aside.rename(rules_dir)
         docker_compose("up", "-d")
         print("Your local stack was restarted with its data unchanged.")
 

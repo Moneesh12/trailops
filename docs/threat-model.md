@@ -43,6 +43,18 @@ Untrusted input enters in two places: **CloudTrail records** (an attacker contro
 | Elevation of privilege | Abusing remediation to act on arbitrary IAM users or root | `IamRemediator` only deactivates (never deletes), only for users in `remediation.allowed_users` **and** tagged `trailops-lab=true`, never root, and only keys that belong to that user (`app/remediation.py`, moto tests); Phase 2 IAM policy allows `UpdateAccessKey` only on the lab user with the tag condition (`docs/aws-setup.md`) | Anyone who can edit `trailops.yaml` and tag users can widen the allow-list: treat both as change-controlled |
 | Elevation of privilege | Suggested changes as an injection path | Suggestions are validated (IAM user / key id patterns, must reference the incident's own event) and are only a form prefill; the normal propose → four-eyes flow still applies (`detector/suggestions.py`) | An analyst could still accept a misleading suggestion; the approver is the control |
 
+## Rule management (Part 15)
+
+| Threat | Mitigation | Residual risk |
+| --- | --- | --- |
+| A rule edit weakens detection (disable or loosen) | A rule edit is a change: backtest shows what disappears, a *different* manager must approve, everything is audited; disabled rules are flagged "coverage gap" on the Rules screen | Two colluding managers; the backtest corpus is small, so "no difference" proves little |
+| Approving a change that was reviewed against different data | Approval is refused (409) if the corpus hash or the active ruleset hash changed since the backtest | None known; the check runs inside the approval transaction under an advisory lock |
+| Malicious YAML (YAML bomb, code execution tags, huge input) | `yaml.safe_load`, 16 KB cap, anchors/aliases rejected before parsing, bounded lists/lengths, unknown keys rejected; no regex matcher exists, so no ReDoS | A new matcher type would need the same review |
+| Slow or huge backtest used for denial of service | Deadline per run, corpus limits (500 files / 50 MB / 100k events), only authenticated users | A user can still trigger many backtests (no per-user rate limit) |
+| Stored rule versions edited afterwards | DB trigger: version content immutable, DELETE blocked; app role cannot delete history | A database owner can disable triggers (same as the audit log) |
+| Published ruleset replaced in the store (S3 object overwritten) | The document carries a sha256 of its contents and is verified on load; invalid documents are ignored (last good / bundled rules kept); bucket versioning keeps history; only the app identity may write it (Phase 2 IAM) | The hash detects corruption, not a forger who writes a *valid* document: write access to the object is equivalent to editing rules; treat it as change-controlled |
+| Approved rules silently not reaching the detector | Publish outcome is recorded and retryable; the Rules screen compares approved vs published vs the ruleset hash in the detector's last incident and warns | Only detectable after the detector reports an incident |
+
 ## Out of scope for Phase 1
 Multi-tenant isolation, SSO, TLS termination, secrets management beyond `.env`, backups, and hardening the host or Docker.
 

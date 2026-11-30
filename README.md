@@ -32,8 +32,12 @@ behind ports/adapters, ITIL incident/problem/change, SQL, React + TypeScript, Fa
   [coverage document](docs/detection-coverage.md) lists what is covered, which fixture proves it, and the **known gaps**.
 - **Safe remediation.** Only *deactivates* access keys, only for allow-listed users tagged `trailops-lab=true`, never root — moto-tested for
   allowed and refused cases; Phase 2 IAM policy is least-privilege ([`docs/aws-setup.md`](docs/aws-setup.md)).
-- **Honest numbers.** 289 Python tests, 56 Vitest, a Playwright journey and a Postman collection pass locally; nothing in the docs is an
-  invented metric ([`docs/results.md`](docs/results.md)).
+- **Detection rules under change management.** Editing a rule is a change request: it is **backtested** on past events (current vs
+  proposed rules, diffed into added / removed / changed), needs a *different* manager's approval, and only then is the new version
+  activated atomically and published to the detector — with a warning if the detector is not running the approved version
+  ([ADR 0008](docs/adr/0008-rules-as-change-managed-artifacts.md)).
+- **Honest numbers.** 421 Python tests, 85 Vitest, two Playwright journeys and a Postman collection (34 requests) pass locally;
+  nothing in the docs is an invented metric ([`docs/results.md`](docs/results.md)).
 
 ## Screenshots
 
@@ -45,6 +49,7 @@ Generated reproducibly by `python tasks.py screenshots` on a throw-away stack.
 | ![Suggested change prefilled](docs/screenshots/06-suggested-change.png) Suggested change pre-filled from the CloudTrail response | ![Runbook](docs/screenshots/05-runbook.png) Runbook: triage, containment (in TrailOps / manual), false positives |
 | ![Manager approval](docs/screenshots/07-approval.png) Manager approval with a required reason | ![Executed change](docs/screenshots/08-executed.png) Executed change with the remediator result |
 | ![Audit log](docs/screenshots/09-audit-log.png) Audit log: every step, actor and reason | ![Login](docs/screenshots/01-login.png) Login |
+| ![Rules](docs/screenshots/10-rules.png) Rules: approved version, coverage gaps, publish/sync status | ![Backtest](docs/screenshots/11-backtest-diff.png) Backtest of a proposed rule edit: added / removed / changed |
 
 ## Run it (Windows 11 + Docker Desktop, or Linux/macOS)
 
@@ -75,6 +80,7 @@ step. A manager cannot approve their own proposal.
 | `python tasks.py test-web` | Vitest + React Testing Library |
 | `python tasks.py e2e` | Playwright journey against the running stack |
 | `python tasks.py postman` | newman runs `postman/trailops.postman_collection.json` |
+| `python tasks.py publish-rules` | re-publish the approved ruleset to the rule store (after a failed publish) |
 | `python tasks.py screenshots` | regenerate `docs/screenshots/` on a throw-away stack (your data is kept) |
 | `python tasks.py lint` / `scan` | ruff + eslint + typecheck / dependency audits |
 | `python tasks.py package-lambda` | build `var/dist/trailops-detector.zip` for Phase 2 |
@@ -108,6 +114,15 @@ second person must approve. Keys that already have an open change are marked.
 **ITIL SLA tracking** — per-severity targets for *time to acknowledge* and *time to resolve* (`trailops.yaml`, our own lab targets), derived
 from the audit log (view `incident_timings`); a reopen restarts the resolve clock. `GET /api/incidents/metrics` returns counts and medians.
 
+**Rules as change-managed artifacts** — the **Rules** screen lists the active version of every rule (disabled ones are flagged
+*disabled — coverage gap*). Open a rule, edit its YAML (severity, enabled, event names, conditions, window, steps), and **Run backtest**:
+the detector runs over a corpus of past events (`var/corpus`: the fixtures plus every replayed file) with the current and the proposed
+rules and shows which incidents would be added, removed or changed. **Submit as change**; a different manager approves it (four-eyes).
+Approval is refused if there is no backtest or if the corpus or active rules changed since it ran. On approval the new version is
+activated and the old one superseded in one transaction with the audit entries, then the ruleset is published (the detector reads it
+through a `RuleStore`: a file locally, a versioned S3 object in AWS). The Rules screen compares the approved version with the version
+the detector last reported and warns on a mismatch; a failed publish can be retried. Rolling back is proposing an older version as a new change.
+
 **Rule runbooks** — every rule carries guidance in its YAML: what it means, ordered triage steps, containment steps marked *in TrailOps*
 (a proposed change with four-eyes approval) or *manual*, and common false positives. Generic guidance, written by us.
 
@@ -139,6 +154,8 @@ decisions: [docs/adr/](docs/adr/README.md).
 | [`app/remediation.py`](app/remediation.py) | the IAM safety rules (allow-list, tag, never root, never delete) |
 | [`app/sla.py`](app/sla.py) + [`app/migrations/004_incident_timings.sql`](app/migrations/004_incident_timings.sql) | ITIL SLA from the audit log |
 | [`web/src/EventTimeline.tsx`](web/src/EventTimeline.tsx) | the out-of-order explanation in the UI |
+| [`detector/backtest.py`](detector/backtest.py) + [`detector/rulesets.py`](detector/rulesets.py) | isolated, deterministic backtest; versioned rulesets, hashes, safe rule parsing, cached provider |
+| [`app/rules_service.py`](app/rules_service.py) | draft → backtest → atomic activation, staleness checks, publish + sync status |
 | [`tests/integration/test_database.py`](tests/integration/test_database.py) | 20 concurrent audit writers, rollback leaves no gap |
 
 ## Tests
@@ -149,10 +166,10 @@ decisions: [docs/adr/](docs/adr/README.md).
 | Integration (Postgres) | `tests/integration` | migrations, API with auth/roles, audit in the same transaction, gap-free `seq` under 20 concurrent writers, blocked UPDATE/DELETE, replay dedupe, SLA from audit |
 | moto | `tests/aws_moto` | S3, DynamoDB (conditional put, chain store), SQS, SNS, IAM remediator (allowed and refused), Lambda handler |
 | Web | `web/src/**/*.test.tsx` | Vitest + React Testing Library |
-| E2E | `web/playwright` | one main journey |
+| E2E | `web/playwright` | the main incident → change journey and the rule-change journey (edit, backtest, approve, replay uses the new rule) |
 | API | `postman/` | newman collection incl. forbidden self-approval |
 
-Measured on 2026-11-30 (`pytest tests`): 289 passed. Web: 56 Vitest tests. Coverage is reported by CI; it is not a target.
+Measured on 2026-11-30 (`pytest tests`): 421 passed. Web: 85 Vitest tests. Coverage is reported by CI; it is not a target.
 
 ## Security
 
@@ -164,6 +181,8 @@ Playwright + newman, `pip-audit`, `npm audit` and gitleaks. The STRIDE review �
 
 ## Limitations
 
+- Backtests run on a small local corpus (hand-written fixtures plus replayed files); they show the mechanism, not real-world alert volume.
+  Approved rules are not retroactive, and the ruleset is published only after the approval commits (a failed publish is recorded and retryable).
 - **No real AWS yet.** Event names and parameter paths in the YAML rules, and all fixtures, are written from knowledge of the CloudTrail format and
   have **not** been compared with real events (Phase 2, step A3). No detection rate, latency or accuracy has been measured — see [docs/results.md](docs/results.md).
 - Detection covers 5 single-event rules and 3 chains; there is no baselining, multi-account support or ML.

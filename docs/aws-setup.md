@@ -17,6 +17,9 @@
 - [ ] **SNS topic** `trailops-alerts` with an email subscription (confirm it).
 - [ ] **Incidents queue** `trailops-incidents` + DLQ `trailops-incidents-dlq` (redrive after 3 receives) + DLQ alarm.
 - [ ] **IAM roles/policies** (below).
+- [ ] **Rules bucket** `trailops-rules` with **versioning enabled** and block public access, holding the single object `rules/active.json`
+  (the published ruleset). The TrailOps app writes it; the detector Lambda reads it. Set `RULES_BUCKET` / `CORPUS_BUCKET` for the app and
+  `TRAILOPS_RULES_BUCKET` for the Lambda. The backtest corpus is the CloudTrail bucket (`CORPUS_BUCKET`, prefix `AWSLogs/`).
 - [ ] **Lab IAM user** `trailops-lab-user` with tag `trailops-lab=true`, one access key for testing, **no permissions** (so a leaked key is harmless). Add the user name to `remediation.allowed_users` in `trailops.yaml`.
 
 ## Least-privilege policies (templates)
@@ -36,7 +39,8 @@
     {"Effect": "Allow", "Action": ["dynamodb:PutItem", "dynamodb:Query"],
      "Resource": ["arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/trailops-dedupe",
                   "arn:aws:dynamodb:<REGION>:<ACCOUNT_ID>:table/trailops-chains"]},
-    {"Effect": "Allow", "Action": ["sns:Publish"], "Resource": "arn:aws:sns:<REGION>:<ACCOUNT_ID>:trailops-alerts"}
+    {"Effect": "Allow", "Action": ["sns:Publish"], "Resource": "arn:aws:sns:<REGION>:<ACCOUNT_ID>:trailops-alerts"},
+    {"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": "arn:aws:s3:::trailops-rules/rules/active.json"}
   ]
 }
 ```
@@ -50,6 +54,10 @@
     {"Effect": "Allow", "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"],
      "Resource": "arn:aws:sqs:<REGION>:<ACCOUNT_ID>:trailops-incidents"},
     {"Effect": "Allow", "Action": ["sqs:SendMessage"], "Resource": "arn:aws:sqs:<REGION>:<ACCOUNT_ID>:trailops-incidents-dlq"},
+    {"Effect": "Allow", "Action": ["s3:PutObject"], "Resource": "arn:aws:s3:::trailops-rules/rules/active.json"},
+    {"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": "arn:aws:s3:::trailops-rules/rules/active.json"},
+    {"Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": "arn:aws:s3:::<TRAIL_BUCKET>", "Condition": {"StringLike": {"s3:prefix": ["AWSLogs/*"]}}},
+    {"Effect": "Allow", "Action": ["s3:GetObject"], "Resource": "arn:aws:s3:::<TRAIL_BUCKET>/AWSLogs/*"},
     {"Effect": "Allow", "Action": ["iam:ListUserTags", "iam:ListAccessKeys"],
      "Resource": "arn:aws:iam::<ACCOUNT_ID>:user/trailops-lab-user"},
     {"Effect": "Allow", "Action": ["iam:UpdateAccessKey"],
@@ -59,6 +67,7 @@
 }
 ```
 
+The two `trailops-rules` statements are the only write path for detection rules (see the threat model): keep them to that one object.
 It deliberately has **no** `iam:DeleteAccessKey`, no `iam:*` wildcard and no resource other than the lab user. (The application also enforces the allow-list, the tag and "never root" itself.)
 
 ## A2–A5 (after A1 is complete)

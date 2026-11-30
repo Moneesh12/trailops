@@ -863,6 +863,809 @@
           ]
         }
       }
+    },
+    {
+      "name": "Rules list (active versions + sync)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('8 rules, each with an active version and a coverage flag', function () {",
+              "  pm.expect(body.items.length).to.eql(8);",
+              "  body.items.forEach(function (r) { pm.expect(r.active_version).to.be.at.least(1); pm.expect(r).to.have.property('coverage_gap'); });",
+              "  pm.expect(body.sync).to.have.property('state');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/rules",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "rules"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rule detail R4",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('has YAML and frozen fields', function () { pm.expect(body.yaml).to.include('id: R4'); pm.expect(body.frozen_fields).to.include('runbook'); });",
+              "pm.collectionVariables.set('r4_yaml', body.yaml);",
+              "pm.collectionVariables.set('r4_version_before', body.active_version);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/rules/R4",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "rules",
+            "R4"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Backtest: invalid severity -> 422 rule_invalid",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('bad_yaml_body', JSON.stringify({yaml: pm.collectionVariables.get('r4_yaml').replace(/severity: \\w+/, 'severity: catastrophic')}));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 422', function () { pm.response.to.have.status(422); });",
+              "pm.test('error shape and code rule_invalid', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('rule_invalid');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/rules/R4/backtest",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "rules",
+            "R4",
+            "backtest"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{{bad_yaml_body}}"
+        }
+      }
+    },
+    {
+      "name": "Backtest: frozen field -> 422",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('frozen_yaml_body', JSON.stringify({yaml: pm.collectionVariables.get('r4_yaml').replace(/title: .*/, 'title: Renamed rule')}));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 422', function () { pm.response.to.have.status(422); });",
+              "pm.test('error shape and code rule_invalid', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('rule_invalid');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/rules/R4/backtest",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "rules",
+            "R4",
+            "backtest"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{{frozen_yaml_body}}"
+        }
+      }
+    },
+    {
+      "name": "Backtest: no change -> 422",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('same_yaml_body', JSON.stringify({yaml: pm.collectionVariables.get('r4_yaml')}));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 422', function () { pm.response.to.have.status(422); });",
+              "pm.test('error shape and code no_changes', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('no_changes');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/rules/R4/backtest",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "rules",
+            "R4",
+            "backtest"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{{same_yaml_body}}"
+        }
+      }
+    },
+    {
+      "name": "Backtest a real edit (creates a draft)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// R4 severity toggles between high and critical so the proposal is always a real change",
+              "const current = pm.collectionVariables.get('r4_yaml');",
+              "const next = /severity: high/.test(current) ? 'critical' : 'high';",
+              "pm.collectionVariables.set('edit_yaml_body', JSON.stringify({yaml: current.replace(/severity: \\w+/, 'severity: ' + next)}));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('draft version and a stored diff', function () {",
+              "  pm.expect(body.version.status).to.eql('draft');",
+              "  pm.expect(body.backtest.counts).to.have.all.keys('current', 'proposed', 'added', 'removed', 'changed', 'unchanged');",
+              "  pm.expect(body.backtest.counts.changed).to.be.at.least(1);",
+              "  pm.expect(body.backtest.corpus_hash).to.have.lengthOf(64);",
+              "});",
+              "pm.collectionVariables.set('rule_version_id', body.version.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/rules/R4/backtest",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "rules",
+            "R4",
+            "backtest"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{{edit_yaml_body}}"
+        }
+      }
+    },
+    {
+      "name": "Submit the rule change",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 201', function () { pm.response.to.have.status(201); });",
+              "const body = pm.response.json();",
+              "pm.test('update_rule change with its backtest and no remediation target', function () {",
+              "  pm.expect(body.action_type).to.eql('update_rule');",
+              "  pm.expect(body.status).to.eql('proposed');",
+              "  pm.expect(body.target_user).to.eql(null);",
+              "  pm.expect(body.backtest.counts.changed).to.be.at.least(1);",
+              "});",
+              "pm.collectionVariables.set('rule_change_id', body.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\"action_type\": \"update_rule\", \"rule_version_id\": {{rule_version_id}}, \"justification\": \"Postman: tighten R4\"}"
+        }
+      }
+    },
+    {
+      "name": "Second open change for the same rule -> 409",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "// a different draft of the same rule: its change must be refused while the first is pending",
+              "const cur = pm.collectionVariables.get('r4_yaml');",
+              "const other = /severity: low/.test(cur) ? 'medium' : 'low';",
+              "pm.sendRequest({url: pm.environment.get('baseUrl') + '/api/rules/R4/backtest', method: 'POST',",
+              "  header: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + pm.collectionVariables.get('analyst_token')},",
+              "  body: {mode: 'raw', raw: JSON.stringify({yaml: cur.replace(/severity: \\w+/, 'severity: ' + other)})}},",
+              "  function (err, res) { pm.collectionVariables.set('second_submit_body', JSON.stringify({action_type: 'update_rule', rule_version_id: res.json().version.id, justification: 'second'})); });"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 409', function () { pm.response.to.have.status(409); });",
+              "pm.test('error shape and code change_exists', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('change_exists');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{{second_submit_body}}"
+        }
+      }
+    },
+    {
+      "name": "Analyst cannot approve the rule change -> 403",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 403', function () { pm.response.to.have.status(403); });",
+              "pm.test('error shape and code forbidden', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('forbidden');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes/{{rule_change_id}}/approve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes",
+            "{{rule_change_id}}",
+            "approve"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"analysts may not approve\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Manager approves -> executed (activated + published)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('executed, and the result says activated and published', function () {",
+              "  pm.expect(body.status).to.eql('executed');",
+              "  pm.expect(body.result).to.include('activated');",
+              "  pm.expect(body.result).to.include('published');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{manager_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes/{{rule_change_id}}/approve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes",
+            "{{rule_change_id}}",
+            "approve"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Backtest reviewed\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Approve again -> 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 409', function () { pm.response.to.have.status(409); });",
+              "pm.test('error shape and code invalid_transition', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('invalid_transition');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{manager_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/changes/{{rule_change_id}}/approve",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "changes",
+            "{{rule_change_id}}",
+            "approve"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"again\"\n}"
+        }
+      }
+    },
+    {
+      "name": "R4 now has a newer active version",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('active version increased and the YAML changed', function () {",
+              "  pm.expect(body.active_version).to.be.above(Number(pm.collectionVariables.get('r4_version_before')));",
+              "  pm.expect(body.yaml).to.not.eql(pm.collectionVariables.get('r4_yaml'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/rules/R4",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "rules",
+            "R4"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Analyst cannot publish -> 403",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 403', function () { pm.response.to.have.status(403); });",
+              "pm.test('error shape and code forbidden', function () {",
+              "  const body = pm.response.json();",
+              "  pm.expect(Object.keys(body)).to.eql(['error']);",
+              "  pm.expect(body.error.code).to.eql('forbidden');",
+              "  pm.expect(body.error.message).to.be.a('string');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/rules/publish",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "rules",
+            "publish"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"retry\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Manager re-publishes (idempotent retry)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "pm.test('published', function () { pm.expect(pm.response.json().publication.status).to.eql('published'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{manager_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/rules/publish",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "rules",
+            "publish"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Postman retry\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Audit trail of the rule change",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const actions = pm.response.json().items.map(function (a) { return a.action; });",
+              "pm.test('activation is audited', function () { pm.expect(actions).to.include('rule.version_activated'); pm.expect(actions).to.include('rule.backtest_run'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/audit?entity=rule:R4",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "audit"
+          ],
+          "query": [
+            {
+              "key": "entity",
+              "value": "rule:R4"
+            }
+          ]
+        }
+      }
     }
   ],
   "variable": [
@@ -884,6 +1687,22 @@
     },
     {
       "key": "own_change_id",
+      "value": ""
+    },
+    {
+      "key": "r4_yaml",
+      "value": ""
+    },
+    {
+      "key": "r4_version_before",
+      "value": ""
+    },
+    {
+      "key": "rule_version_id",
+      "value": ""
+    },
+    {
+      "key": "rule_change_id",
       "value": ""
     }
   ]

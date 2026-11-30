@@ -341,6 +341,26 @@ Tick each box in `docs/progress.md` when its exit check passes.
   drift-checked). Guidance is ours and generic; it does not replace an organisation's own procedures.
   *Exit:* tests at every layer.
 
+- [x] **Part 15 — Detection rules as change-managed artifacts, with backtest.** Editing an *existing* rule
+  (R1–R5, C1–C3: severity, enabled, event names, conditions, window, steps; id/title/ATT&CK mapping/runbook are
+  frozen) is a change request. Every version is stored (`rule_versions`: rule_id, version, yaml, created_by, status
+  draft/active/superseded; exactly one active version per rule; content immutable). `POST /api/rules/{id}/backtest`
+  validates the YAML (same schema as the rule files; 422 `rule_invalid`; `yaml.safe_load`, size cap, no anchors,
+  bounded lists, no regex), saves a draft and runs a **backtest**: the pure detector over a corpus read through the
+  `EventSource` port (locally `var/corpus`: fixtures copied at seed time + every replayed file), with the CURRENT and
+  the PROPOSED ruleset, diffed by rule_id + dedupe_key into added / removed / changed / unchanged; stored with the
+  corpus hash and both ruleset hashes. A change `update_rule` reuses the change workflow and four-eyes; approval is
+  refused (409) without a backtest (`backtest_missing`) or when the corpus or active ruleset changed since
+  (`backtest_stale`), and then activates the version and supersedes the old one **in one transaction** with
+  `append_audit`; it never calls the Remediator. The detector reads the active ruleset through a `RuleStore` port
+  (`var/rules/active.json` locally, a versioned S3 object in AWS) with a short cache; the bundled YAML is version 1
+  and the fallback. After the commit the ruleset is published and the attempt recorded as published/failed
+  (`POST /api/rules/publish`, `tasks.py publish-rules` retry); incident messages carry the optional `ruleset_hash` /
+  `rule_version` so the Rules screen can show approved vs published vs what the detector last reported, with a
+  mismatch warning. Disabled rules show "disabled — coverage gap". Rollback = proposing an older version as a new
+  change. Migration `005`. UI: Rules list, rule detail (YAML editor, Run backtest, diff, Submit as change), backtest
+  results on Changes. *Exit:* tests at every layer; one Playwright journey; Postman requests.
+
 If time runs short, cut in this order: Problems screen polish → C3 → Postman → Vitest breadth.
 Never cut: dedupe, out-of-order chains, four-eyes, audit-in-transaction, remediation allow-list, E2E.
 

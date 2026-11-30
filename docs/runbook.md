@@ -48,6 +48,27 @@ approval itself is recorded (audit `change.approved`, then `change.failed`). Not
 5. If a change is stuck in `approved` (no `executed`/`failed`), the API crashed between approval and execution. Check the API logs, confirm in IAM whether the key is Inactive,
    and propose a new change if it is not.
 
+## "Rules sync: publish failed / mismatch" (Rules screen)
+
+**Meaning:** an approved rule change is active in the database, but the detector may not be running it. Approval is never lost when publishing
+fails; the outcome is recorded (`rule_publications`, audit `rules.publish_failed`).
+
+1. Read the banner on **Rules**: *publish failed* (the store write failed; the error is shown), *not published*, or *mismatch* (the detector's last
+   incident carried a different ruleset hash than the approved one).
+2. **Publish failed:** fix the cause (store unreachable, missing permission on the rules object, bucket versioning), then a manager uses **Retry publish**
+   with a reason, or run `python tasks.py publish-rules`. Retrying is safe: it re-publishes the same approved ruleset.
+3. **Mismatch right after a publish** is normal for up to the cache delay (30–60 s) and is shown as "awaiting report" for two minutes; after that it is a warning.
+   Check that the detector reads the same store (`var/rules/active.json` locally; `TRAILOPS_RULES_BUCKET`/`KEY` on the Lambda), that no old process keeps running,
+   and that the document hash in the store equals the approved hash shown on the banner.
+4. If the store holds a ruleset nobody approved (hash not in `rule_publications`), treat it as a security incident: restore the approved object
+   version (S3 versioning), then investigate who had write access.
+5. Until it is fixed, remember the detector may be running older rules: compare against the *Detector last reported* column per rule.
+
+## "Rule change approval refused: backtest stale / missing"
+
+The corpus or the active rules changed after the backtest ran (for example another rule change was activated first). Open **Changes**, use
+**Re-run backtest** on the proposed change, review the new diff, and approve again. A change without any backtest cannot be approved.
+
 ## Quick checks
 
 | Symptom | Check |

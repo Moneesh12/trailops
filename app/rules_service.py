@@ -294,6 +294,13 @@ def sync_status(conn: psycopg.Connection, now: datetime | None = None) -> dict[s
         if active.hash == bundled_ruleset().hash:
             state = "bundled"
             message = "No rule change has been published; the detector uses the bundled (approved) rules."
+            if reported is not None and reported["ruleset_hash"] != active.hash:
+                state, warning = "mismatch", True
+                message = (
+                    f"Mismatch: nothing was published, but the detector last reported ruleset "
+                    f"{reported['ruleset_hash'][:12]} instead of the approved {active.hash[:12]} "
+                    "(a stale published ruleset file or store?)."
+                )
         else:
             state, warning = "not_published", True
             message = "An approved ruleset exists but was never published: use Publish."

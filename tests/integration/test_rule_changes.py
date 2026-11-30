@@ -588,3 +588,13 @@ def test_publish_cli_helper_records_publication_without_http(client, auth):
         LocalFileRuleStore(client.rule_services.rule_store.inner.path).load()["hash"]
         == outcome["ruleset_hash"]
     )
+
+
+def test_unpublished_bundled_rules_but_detector_reports_another_ruleset_is_a_mismatch(client, auth):
+    h = auth("analyst1")
+    assert client.get("/api/rules", headers=h).json()["sync"]["state"] == "bundled"
+    insert_incident(client, bundled_ruleset().hash, minutes_from_now=1)  # same ruleset: fine
+    assert client.get("/api/rules", headers=h).json()["sync"]["state"] == "bundled"
+    insert_incident(client, "f" * 64, rule_version=5, minutes_from_now=2)  # e.g. a stale published file
+    sync = client.get("/api/rules", headers=h).json()["sync"]
+    assert sync["state"] == "mismatch" and sync["warning"] and "nothing was published" in sync["message"]
