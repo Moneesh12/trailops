@@ -121,8 +121,40 @@ def remediator():
     return FakeRemediator()
 
 
+class FlakyStore:
+    """A rule store that can be told to fail (to test publish failure and retry)."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.fail = False
+        self.published: list[dict] = []
+
+    def load(self):
+        return self.inner.load()
+
+    def publish(self, doc):
+        if self.fail:
+            raise OSError("rule store unavailable")
+        self.published.append(doc)
+        return self.inner.publish(doc)
+
+
 @pytest.fixture
-def client(seeded: TestDb, remediator):
+def rule_services(tmp_path):
+    """Rule store (a file under tmp) and a backtest corpus (the test fixtures copied into tmp)."""
+    from app.rules_service import RuleServices
+    from detector.adapters.local import DirectoriesSource, LocalFileRuleStore
+    from detector.corpus import seed_corpus_from
+    from tests.conftest import FIXTURES
+
+    corpus_dir = tmp_path / "corpus"
+    seed_corpus_from(FIXTURES, corpus_dir)
+    store = FlakyStore(LocalFileRuleStore(tmp_path / "rules" / "active.json"))
+    return RuleServices(store, DirectoriesSource([corpus_dir]), backtest_timeout=10.0)
+
+
+@pytest.fixture
+def client(seeded: TestDb, remediator, rule_services):
     from fastapi.testclient import TestClient
 
     from app.main import create_app
@@ -133,9 +165,12 @@ def client(seeded: TestDb, remediator):
         app_db_password="unused",
         web_origin="http://127.0.0.1:5173",
     )
-    app = create_app(settings=settings, dsn=seeded.app_dsn, remediator=remediator)
+    app = create_app(
+        settings=settings, dsn=seeded.app_dsn, remediator=remediator, rule_services=rule_services
+    )
     with TestClient(app) as test_client:
         test_client.db = seeded  # type: ignore[attr-defined]
+        test_client.rule_services = rule_services  # type: ignore[attr-defined]
         yield test_client
 
 

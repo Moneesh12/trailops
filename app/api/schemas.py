@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -62,6 +62,22 @@ class ChangeCreateBody(Body):
         if self.incident_id is None and self.problem_id is None:
             raise ValueError("incident_id or problem_id is required")
         return self
+
+
+class RuleChangeBody(Body):
+    """Submit a backtested draft rule version as a change request."""
+
+    action_type: Literal["update_rule"]
+    rule_version_id: int = Field(ge=1)
+    justification: str = Field(min_length=1, max_length=2000)
+
+
+class RuleBacktestBody(Body):
+    yaml: str = Field(min_length=1, max_length=16384)
+
+
+# POST /changes accepts either kind of change, told apart by action_type.
+ChangeBody = Annotated[ChangeCreateBody | RuleChangeBody, Field(discriminator="action_type")]
 
 
 class DecisionBody(Body):

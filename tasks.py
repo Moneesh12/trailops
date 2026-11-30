@@ -4,7 +4,7 @@
 Usage: python tasks.py <command> [args]
 Commands: setup, up, down, migrate, seed, replay <file>, explain <file> [--json] [--verbose],
           coverage [--check], test [--integration|--moto|--all], test-web, e2e, postman, lint, scan,
-          demo-local, package-lambda, screenshots
+          demo-local, package-lambda, screenshots, publish-rules
 """
 
 from __future__ import annotations
@@ -165,6 +165,11 @@ def cmd_explain(args: argparse.Namespace) -> None:
     run([py(), "-m", "detector.explain", args.file, *extra], env=app_env())
 
 
+def cmd_publish_rules(_: argparse.Namespace) -> None:
+    """Re-publish the approved ruleset to the rule store (use after a failed publish)."""
+    run([py(), "-m", "app.publish_rules"], env=app_env())
+
+
 def cmd_coverage(args: argparse.Namespace) -> None:
     """Generate (or with --check, verify) docs/detection-coverage.md from the rule YAML."""
     run([py(), "-m", "detector.coverage", *(["--check"] if args.check else [])], env=app_env())
@@ -301,6 +306,7 @@ def main() -> None:
     for name, fn in [
         ("setup", cmd_setup),
         ("postman", cmd_postman),
+        ("publish-rules", cmd_publish_rules),
         ("screenshots", cmd_screenshots),
         ("up", cmd_up),
         ("down", cmd_down),

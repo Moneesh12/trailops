@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     spool_dir: str = "var/spool"
     incident_queue_url: str = ""
     incident_dlq_url: str = ""
+    rules_bucket: str = ""  # aws mode: versioned S3 bucket holding the active ruleset
+    rules_key: str = "rules/active.json"
+    corpus_bucket: str = ""  # aws mode: CloudTrail bucket used as the backtest corpus
+    corpus_prefix: str = "AWSLogs/"
+    backtest_timeout_seconds: float = 10.0
 
     @property
     def app_dsn(self) -> str:

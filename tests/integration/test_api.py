@@ -119,7 +119,7 @@ def test_security_headers_cors_and_docs_local_only(client):
     assert client.get("/api/docs").status_code == 200
 
 
-def test_docs_disabled_outside_local_mode(seeded):
+def test_docs_disabled_outside_local_mode(seeded, rule_services):
     from fastapi.testclient import TestClient
 
     from app.config import Settings
@@ -128,7 +128,9 @@ def test_docs_disabled_outside_local_mode(seeded):
     from tests.integration.conftest import TEST_JWT_SECRET
 
     settings = Settings(jwt_secret=TEST_JWT_SECRET, trailops_mode="aws", app_db_password="x")
-    app = create_app(settings=settings, dsn=seeded.app_dsn, remediator=FakeRemediator())
+    app = create_app(
+        settings=settings, dsn=seeded.app_dsn, remediator=FakeRemediator(), rule_services=rule_services
+    )
     with TestClient(app) as c:
         assert c.get("/api/docs").status_code == 404
         assert c.get("/api/openapi.json").status_code == 404
