@@ -102,3 +102,24 @@ th { background: #eef1f6; font-size: 0.8rem; text-transform: uppercase; letter-s
 .runbook li { margin-bottom: 0.2rem; }
 
 .justification { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: normal; margin-top: 0.25rem; }
+
+/* detection rules / backtest */
+.yaml-editor { width: 100%; min-height: 22rem; font-size: 0.85rem; line-height: 1.4; white-space: pre; overflow: auto; }
+.button-row { display: flex; gap: 0.5rem; margin: 0.5rem 0; }
+.sync-banner { border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.75rem 0; background: var(--panel); }
+.sync-banner.warn { background: #fffaeb; border-color: #fedf89; }
+.sync-banner.ok { background: #f6fef9; border-color: #abefc6; }
+.publish-row { display: flex; gap: 0.5rem; margin-top: 0.5rem; max-width: 36rem; }
+.publish-row input { flex: 1; }
+tr.gap td { background: #fef3f2; }
+.mismatch { color: #8a3a05; }
+.diff-counts { display: flex; gap: 0.5rem; list-style: none; padding: 0; margin: 0.5rem 0; flex-wrap: wrap; }
+.diff-counts li { padding: 0.25rem 0.7rem; border-radius: 6px; border: 1px solid var(--border); background: #fff; }
+.diff-n { font-weight: 700; font-size: 1.1rem; }
+.diff-added { background: #dff3e3; }
+.diff-removed { background: #fde0e0; }
+.diff-changed { background: #fff3c4; }
+.examples { padding-left: 1.2rem; }
+.examples li { margin-bottom: 0.4rem; }
+.backtest details { margin: 0.4rem 0; }
+.backtest-details summary { cursor: pointer; font-weight: 600; }

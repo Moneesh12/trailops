@@ -1,5 +1,7 @@
 import type {
   AuditEntry,
+  Backtest,
+  BacktestResponse,
   Change,
   ChangeStatus,
   Incident,
@@ -10,7 +12,10 @@ import type {
   ProblemDetail,
   ProblemStatus,
   ProposeChangeInput,
+  RuleDetail,
+  RulesResponse,
   Severity,
+  SyncStatus,
   SlaSummary,
   User,
 } from "./types";
@@ -99,6 +104,24 @@ export const api = {
     request<Page<Incident>>("/incidents", { query: q }),
   getIncident: (id: number) => request<IncidentDetail>(`/incidents/${id}`),
   slaSummary: () => request<SlaSummary>("/incidents/metrics"),
+  listRules: () => request<RulesResponse>("/rules"),
+  getRule: (id: string) => request<RuleDetail>(`/rules/${id}`),
+  getRuleVersion: (id: string, version: number) =>
+    request<{ yaml: string; version: number }>(`/rules/${id}/versions/${version}`),
+  backtestRule: (id: string, yaml: string) =>
+    request<BacktestResponse>(`/rules/${id}/backtest`, { method: "POST", body: { yaml } }),
+  submitRuleChange: (ruleVersionId: number, justification: string) =>
+    request<Change>("/changes", {
+      method: "POST",
+      body: { action_type: "update_rule", rule_version_id: ruleVersionId, justification },
+    }),
+  rerunChangeBacktest: (changeId: number) =>
+    request<{ change: Change; backtest: Backtest }>(`/changes/${changeId}/backtest`, { method: "POST" }),
+  publishRules: (reason: string) =>
+    request<{ publication: { status: string; error: string | null }; sync: SyncStatus }>("/rules/publish", {
+      method: "POST",
+      body: { reason },
+    }),
   changeIncidentStatus: (id: number, status: IncidentStatus, reason: string) =>
     request<Incident>(`/incidents/${id}/status`, { method: "POST", body: { status, reason } }),
   addNote: (id: number, body: string) =>

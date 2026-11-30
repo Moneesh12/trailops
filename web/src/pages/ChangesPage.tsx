@@ -5,9 +5,42 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { ErrorBanner, Loading, Pager, StatusBadge, formatTime } from "../components";
 import { errorMessage, useLoad } from "../hooks";
+import { BacktestDiff } from "../BacktestDiff";
 import type { Change, ChangeStatus } from "../types";
 
 const STATUSES: ChangeStatus[] = ["proposed", "approved", "rejected", "executed", "failed"];
+
+/** Re-run the backtest of a proposed rule change (needed when the corpus or the active rules changed). */
+function RerunBacktest({ changeId, onDone }: { changeId: number; onDone: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function rerun() {
+    setError(null);
+    setBusy(true);
+    try {
+      await api.rerunChangeBacktest(changeId);
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <button type="button" disabled={busy} onClick={() => void rerun()} aria-label={`Re-run backtest for change ${changeId}`}>
+        Re-run backtest
+      </button>
+      {error && (
+        <div role="alert" className="error-banner">
+          {error}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function DecisionCell({ change, onDone }: { change: Change; onDone: () => void }) {
   const { user } = useAuth();
@@ -125,7 +158,16 @@ export default function ChangesPage() {
                 <tr key={c.id}>
                   <td>{c.id}</td>
                   <td>
-                    deactivate access key
+                    {c.action_type === "update_rule" ? (
+                      <>
+                        update rule{" "}
+                        <Link to={`/rules/${c.rule_id}`}>
+                          {c.rule_id} → v{c.rule_version}
+                        </Link>
+                      </>
+                    ) : (
+                      "deactivate access key"
+                    )}
                     {c.incident_id && (
                       <div className="small">
                         for <Link to={`/incidents/${c.incident_id}`}>incident #{c.incident_id}</Link>
@@ -133,10 +175,28 @@ export default function ChangesPage() {
                     )}
                   </td>
                   <td className="mono small">
-                    {c.target_user}
-                    <br />
-                    {c.target_access_key_id}
-                    <div className="muted justification">{c.justification}</div>
+                    {c.action_type === "update_rule" ? (
+                      <div className="muted justification">{c.justification}</div>
+                    ) : (
+                      <>
+                        {c.target_user}
+                        <br />
+                        {c.target_access_key_id}
+                        <div className="muted justification">{c.justification}</div>
+                      </>
+                    )}
+                    {c.action_type === "update_rule" && c.backtest && (
+                      <details className="backtest-details">
+                        <summary>
+                          Backtest: +{c.backtest.counts.added} −{c.backtest.counts.removed} ~{c.backtest.counts.changed} ={" "}
+                          {c.backtest.counts.unchanged}
+                        </summary>
+                        <BacktestDiff backtest={c.backtest} />
+                      </details>
+                    )}
+                    {c.action_type === "update_rule" && c.status === "proposed" && (
+                      <RerunBacktest changeId={c.id} onDone={reload} />
+                    )}
                   </td>
                   <td>
                     <StatusBadge status={c.status} />

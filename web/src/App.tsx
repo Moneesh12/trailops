@@ -8,6 +8,8 @@ import IncidentsPage from "./pages/IncidentsPage";
 import LoginPage from "./pages/LoginPage";
 import ProblemDetailPage from "./pages/ProblemDetailPage";
 import ProblemsPage from "./pages/ProblemsPage";
+import RuleDetailPage from "./pages/RuleDetailPage";
+import RulesPage from "./pages/RulesPage";
 
 function Layout() {
   const { user, logout } = useAuth();
@@ -20,6 +22,7 @@ function Layout() {
           <NavLink to="/incidents">Incidents</NavLink>
           <NavLink to="/problems">Problems</NavLink>
           <NavLink to="/changes">Changes</NavLink>
+          <NavLink to="/rules">Rules</NavLink>
           <NavLink to="/audit">Audit log</NavLink>
         </nav>
         <div className="whoami">
@@ -48,6 +51,8 @@ export function AppRoutes() {
         <Route path="/problems" element={<ProblemsPage />} />
         <Route path="/problems/:id" element={<ProblemDetailPage />} />
         <Route path="/changes" element={<ChangesPage />} />
+        <Route path="/rules" element={<RulesPage />} />
+        <Route path="/rules/:id" element={<RuleDetailPage />} />
         <Route path="/audit" element={<AuditPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/incidents" replace />} />

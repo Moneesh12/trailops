@@ -141,13 +141,21 @@ export interface ProblemDetail extends Problem {
   incidents: Pick<Incident, "id" | "rule_id" | "severity" | "title" | "status" | "created_at">[];
 }
 
+export type ChangeAction = "deactivate_access_key" | "update_rule";
+
 export interface Change {
   id: number;
   incident_id: number | null;
   problem_id: number | null;
-  action_type: "deactivate_access_key";
-  target_user: string;
-  target_access_key_id: string;
+  action_type: ChangeAction;
+  target_user: string | null;
+  target_access_key_id: string | null;
+  /** update_rule changes only: */
+  rule_id?: string | null;
+  rule_version?: number | null;
+  rule_version_id?: number | null;
+  proposed_yaml?: string | null;
+  backtest?: Backtest | null;
   justification: string;
   status: ChangeStatus;
   proposed_by: string;
@@ -177,4 +185,113 @@ export interface AuditEntry {
   old_value: unknown;
   new_value: unknown;
   reason: string;
+}
+
+// ---- detection rules as change-managed artifacts -------------------------------------------------
+
+export interface BacktestExample {
+  rule_id: string;
+  dedupe_key: string;
+  severity: Severity;
+  title: string;
+  principal_arn: string;
+  first_event_time: string;
+  events: string[];
+  /** only for "changed": what differs, e.g. "severity: medium -> critical" */
+  changes?: string[];
+}
+
+export type BacktestBucket = "added" | "removed" | "changed" | "unchanged";
+
+export interface Backtest {
+  id: number;
+  ran_by: string;
+  ran_at: string;
+  corpus_hash: string;
+  current_hash: string;
+  proposed_hash: string;
+  corpus: { hash: string; files: number; records: number; skipped: number; events: number };
+  counts: { current: number; proposed: number } & Record<BacktestBucket, number>;
+  by_rule: Record<string, Record<BacktestBucket, number>>;
+  examples: Record<BacktestBucket, BacktestExample[]>;
+}
+
+export interface RuleSummary {
+  rule_id: string;
+  kind: "single" | "chain";
+  title: string;
+  severity: Severity;
+  enabled: boolean;
+  coverage_gap: boolean;
+  /** "enabled" or "disabled — coverage gap" */
+  status_label: string;
+  active_version: number;
+  version_id: number;
+  activated_at: string | null;
+  created_by: string;
+  detector_last_reported: { rule_version: number | null; at: string } | null;
+  version_mismatch: boolean;
+  pending_change_id: number | null;
+}
+
+export type SyncState =
+  | "bundled"
+  | "in_sync"
+  | "awaiting_report"
+  | "mismatch"
+  | "publish_failed"
+  | "not_published";
+
+export interface SyncStatus {
+  state: SyncState;
+  warning: boolean;
+  message: string;
+  active_hash: string;
+  publication: {
+    id: number;
+    ruleset_hash: string;
+    status: "published" | "failed";
+    store_version: string | null;
+    error: string | null;
+    actor: string;
+    created_at: string;
+  } | null;
+  detector: { ruleset_hash: string; rule_id: string; rule_version: number | null; created_at: string } | null;
+}
+
+export interface RulesResponse {
+  items: RuleSummary[];
+  summary: { total: number; enabled: number; disabled: number };
+  sync: SyncStatus;
+}
+
+export interface RuleVersionInfo {
+  id: number;
+  version: number;
+  status: "draft" | "active" | "superseded";
+  created_by: string;
+  created_at: string;
+  activated_by: string | null;
+  activated_at: string | null;
+  severity: Severity;
+  enabled: boolean;
+}
+
+export interface RuleDetail {
+  rule_id: string;
+  kind: "single" | "chain";
+  title: string;
+  active_version: number;
+  yaml: string;
+  enabled: boolean;
+  coverage_gap: boolean;
+  status_label: string;
+  frozen_fields: string[];
+  versions: RuleVersionInfo[];
+  pending_change_id: number | null;
+}
+
+export interface BacktestResponse {
+  version: { id: number; version: number; status: string; created_by: string; new_draft: boolean };
+  backtest: Backtest;
 }
