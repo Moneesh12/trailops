@@ -44,6 +44,7 @@ Now: 421 Python tests, 85 Vitest, two Playwright journeys and newman (34 request
 - [x] Part 13 - ITIL SLA metrics (extension)
 - [x] Part 14 - Rule runbooks (extension)
 - [x] Part 15 - Detection rules as change-managed artifacts, with backtest (extension)
+- [x] Part 16 - Tamper-evident audit log: hash chain + anchors (extension)
 
 ## Log
 
@@ -147,6 +148,22 @@ Found while building: the screenshot stack shared `var/rules/active.json` with t
 "detector reports a different ruleset although nothing was published" as a mismatch.
 Not done / limits: only existing rules can be edited (spec); the corpus locally is small (fixtures + replays); nothing was run against real AWS (S3 store is moto-tested only);
 the open `npm audit` item for the dev-only `newman` chain in `docs/questions.md` is unchanged.
+
+### Part 16 - done (extension, 2026-11-30): tamper-evident audit log
+Built from "Tamper-Evident Audit Log — Add-on Spec" (2026-11-29), with these deviations, all recorded in ADR 0009:
+- Locking stays the advisory lock (the app role has no UPDATE privilege, which `FOR UPDATE` needs); `UNIQUE (prev_hash)` added so the
+  database itself refuses a fork.
+- Hashes are computed over the values as PostgreSQL returns them (round trip before insert), so JSONB normalisation can never cause a false alarm.
+- Migration 006 backfills existing rows in the same transaction (Python step, trigger disabled only for those updates) and records
+  `audit.chain_initialised`; the dev database's 268 entries were hashed this way and verify as valid.
+- Extra problem type `anchor_mismatch` (rewrite caught by an anchor); removing the newest entries is reported as `missing_entry` via an anchor.
+- Anchors through an `AnchorStore` port: `var/anchors` (local stand-in, not immutable) and `S3AnchorStore` (Object Lock GOVERNANCE,
+  earliest object version wins; moto-tested only, no AWS touched). A new `anchor` Compose service writes one every 15 minutes and refuses
+  to anchor an invalid chain. Verify runs are not audited (read-only).
+Tests: 19 unit (hashing/verify), 13 unit (anchor store), 21 integration (tamper / delete / rewrite / truncate, 20 concurrent writers,
+JSONB round trip, fork refused, backfill, API, tamper demo), 6 moto, 9 Vitest, Playwright journey checks the panel, 2 Postman requests.
+Measured: 480 Python tests pass (92 % line coverage), 94 Vitest, 2 Playwright journeys, newman 36 requests / 73 assertions.
+Live demo on the dev stack: edit caught at the exact entry; rewrite invisible to the chain alone but caught by the anchor; restore valid.
 
 ## Phase 2 (AWS) - status as of 2026-11-30
 

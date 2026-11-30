@@ -154,7 +154,15 @@ def rule_services(tmp_path):
 
 
 @pytest.fixture
-def client(seeded: TestDb, remediator, rule_services):
+def anchor_store(tmp_path):
+    """Audit-chain anchors in a temp folder (never the dev stack's var/anchors)."""
+    from app.audit_anchors import LocalAnchorStore
+
+    return LocalAnchorStore(tmp_path / "anchors")
+
+
+@pytest.fixture
+def client(seeded: TestDb, remediator, rule_services, anchor_store):
     from fastapi.testclient import TestClient
 
     from app.main import create_app
@@ -166,10 +174,15 @@ def client(seeded: TestDb, remediator, rule_services):
         web_origin="http://127.0.0.1:5173",
     )
     app = create_app(
-        settings=settings, dsn=seeded.app_dsn, remediator=remediator, rule_services=rule_services
+        settings=settings,
+        dsn=seeded.app_dsn,
+        remediator=remediator,
+        rule_services=rule_services,
+        anchor_store=anchor_store,
     )
     with TestClient(app) as test_client:
         test_client.db = seeded  # type: ignore[attr-defined]
+        test_client.anchor_store = anchor_store  # type: ignore[attr-defined]
         test_client.rule_services = rule_services  # type: ignore[attr-defined]
         yield test_client
 

@@ -26,6 +26,9 @@ behind ports/adapters, ITIL incident/problem/change, SQL, React + TypeScript, Fa
   Postman level. Approval commits before remediation runs, so a failed fix is recorded, not lost ([ADR 0004](docs/adr/0004-approval-commits-before-remediation.md)).
 - **Audit log you can rely on.** Every action is written in the same transaction as the change, with a gap-free sequence under 20 concurrent
   writers, and the database blocks `UPDATE`/`DELETE`/`TRUNCATE` ([`tests/integration/test_database.py`](tests/integration/test_database.py)).
+- **Tamper-evident audit trail.** Every audit entry carries a SHA-256 hash of itself and of the entry before it, and the latest hash is
+  copied outside the database every 15 minutes. If a database admin edits, deletes or rewrites history, verification names the exact entry
+  (`python tasks.py tamper-demo` shows it in 30 seconds) — GxP / ALCOA+-style data integrity ([ADR 0009](docs/adr/0009-tamper-evident-audit-log.md)).
 - **ITIL SLA metrics from the audit trail.** Time to acknowledge / resolve per severity, `on track` → `at risk` → `breached`, derived from the
   audit log rather than a second copy of the truth ([ADR 0006](docs/adr/0006-sla-timings-from-the-audit-log.md)).
 - **Detection content as reviewed data.** Rules carry MITRE ATT&CK mappings and runbooks in YAML; a generated
@@ -36,8 +39,10 @@ behind ports/adapters, ITIL incident/problem/change, SQL, React + TypeScript, Fa
   proposed rules, diffed into added / removed / changed), needs a *different* manager's approval, and only then is the new version
   activated atomically and published to the detector — with a warning if the detector is not running the approved version
   ([ADR 0008](docs/adr/0008-rules-as-change-managed-artifacts.md)).
-- **Honest numbers.** 421 Python tests, 85 Vitest, two Playwright journeys and a Postman collection (34 requests) pass locally;
-  nothing in the docs is an invented metric ([`docs/results.md`](docs/results.md)).
+- **Verified on real AWS.** The live path ran once in a sandbox account: a real `CreateAccessKey` → Lambda detector → email alert →
+  incident → analyst proposes, manager approves → key `Inactive` in IAM ([`docs/progress.md`](docs/progress.md)).
+- **Honest numbers.** 480 Python tests (92 % line coverage), 94 Vitest, two Playwright journeys and a Postman collection (36 requests)
+  pass, and CI is green; nothing in the docs is an invented metric ([`docs/results.md`](docs/results.md)).
 
 ## Screenshots
 
@@ -81,6 +86,8 @@ step. A manager cannot approve their own proposal.
 | `python tasks.py e2e` | Playwright journey against the running stack |
 | `python tasks.py postman` | newman runs `postman/trailops.postman_collection.json` |
 | `python tasks.py publish-rules` | re-publish the approved ruleset to the rule store (after a failed publish) |
+| `python tasks.py verify-audit` / `anchor-audit` | verify the audit hash chain (exit 1 if tampered) / anchor its head now |
+| `python tasks.py tamper-demo` (`--rewrite`, `--restore`) | local demo: tamper with one audit entry like a DB admin could, watch it get caught, undo |
 | `python tasks.py screenshots` | regenerate `docs/screenshots/` on a throw-away stack (your data is kept) |
 | `python tasks.py lint` / `scan` | ruff + eslint + typecheck / dependency audits |
 | `python tasks.py package-lambda` | build `var/dist/trailops-detector.zip` for Phase 2 |
@@ -123,6 +130,22 @@ activated and the old one superseded in one transaction with the audit entries, 
 through a `RuleStore`: a file locally, a versioned S3 object in AWS). The Rules screen compares the approved version with the version
 the detector last reported and warns on a mismatch; a failed publish can be retried. Rolling back is proposing an older version as a new change.
 
+**Tamper-evident audit log** — the **Audit log** screen has an *Audit integrity* panel: "Valid — 1,240 entries checked", or
+"Tampered — entry #57: hash mismatch". Each entry stores `prev_hash` and `entry_hash = SHA-256(canonical JSON of the entry + prev_hash)`,
+so editing an entry breaks its hash and deleting one leaves a gap. Someone could still edit an entry and *recompute every later hash*;
+that is caught by **anchors** — the head hash copied every 15 minutes outside the database (`var/anchors` locally, S3 with Object Lock in
+AWS). Try it on a running stack:
+
+```
+python tasks.py tamper-demo            # edit one entry as a DB admin  -> TAMPERED at entry #N: hash_mismatch
+python tasks.py tamper-demo --restore
+python tasks.py anchor-audit           # anchor the head now
+python tasks.py tamper-demo --rewrite  # edit AND re-hash the rest     -> chain alone: VALID, with anchors: anchor_mismatch
+python tasks.py tamper-demo --restore
+```
+
+It detects tampering; it does not prevent it or restore data (see the limits in ADR 0009).
+
 **Rule runbooks** — every rule carries guidance in its YAML: what it means, ordered triage steps, containment steps marked *in TrailOps*
 (a proposed change with four-eyes approval) or *manual*, and common false positives. Generic guidance, written by us.
 
@@ -157,19 +180,21 @@ decisions: [docs/adr/](docs/adr/README.md).
 | [`detector/backtest.py`](detector/backtest.py) + [`detector/rulesets.py`](detector/rulesets.py) | isolated, deterministic backtest; versioned rulesets, hashes, safe rule parsing, cached provider |
 | [`app/rules_service.py`](app/rules_service.py) | draft → backtest → atomic activation, staleness checks, publish + sync status |
 | [`tests/integration/test_database.py`](tests/integration/test_database.py) | 20 concurrent audit writers, rollback leaves no gap |
+| [`app/audit_chain.py`](app/audit_chain.py) + [`app/db/audit.py`](app/db/audit.py) | canonical hashing, chain verification, hashing what the DB returns |
 
 ## Tests
 
 | Layer | Where | Notes |
 | --- | --- | --- |
 | Unit (no Docker) | `tests/unit` | parser, dedupe, every rule, chains incl. out-of-order + expiry, message schema, state machines, four-eyes, log redaction, explain, coverage, SLA, runbooks |
-| Integration (Postgres) | `tests/integration` | migrations, API with auth/roles, audit in the same transaction, gap-free `seq` under 20 concurrent writers, blocked UPDATE/DELETE, replay dedupe, SLA from audit |
-| moto | `tests/aws_moto` | S3, DynamoDB (conditional put, chain store), SQS, SNS, IAM remediator (allowed and refused), Lambda handler |
+| Integration (Postgres) | `tests/integration` | migrations, API with auth/roles, audit in the same transaction, gap-free `seq` under 20 concurrent writers, blocked UPDATE/DELETE, replay dedupe, SLA from audit, hash chain: edit / delete / rewrite / truncate detected, JSONB round trip, migration backfill |
+| moto | `tests/aws_moto` | S3, DynamoDB (conditional put, chain store), SQS, SNS, IAM remediator (allowed and refused), Lambda handler, audit anchors (Object Lock, earliest version wins) |
 | Web | `web/src/**/*.test.tsx` | Vitest + React Testing Library |
 | E2E | `web/playwright` | the main incident → change journey and the rule-change journey (edit, backtest, approve, replay uses the new rule) |
 | API | `postman/` | newman collection incl. forbidden self-approval |
 
-Measured on 2026-11-30 (`pytest tests`): 421 passed. Web: 85 Vitest tests. Coverage is reported by CI; it is not a target.
+Measured on 2026-11-30 (`python tasks.py test --all`): 480 passed, 92 % line coverage of `detector` + `app`. Web: 94 Vitest tests.
+Postman: 36 requests, 73 assertions. Coverage is reported, not a target.
 
 ## Security
 
@@ -183,14 +208,15 @@ Playwright + newman, `pip-audit`, `npm audit` and gitleaks. The STRIDE review �
 
 - Backtests run on a small local corpus (hand-written fixtures plus replayed files); they show the mechanism, not real-world alert volume.
   Approved rules are not retroactive, and the ruleset is published only after the approval commits (a failed publish is recorded and retryable).
-- **No real AWS yet.** Event names and parameter paths in the YAML rules, and all fixtures, are written from knowledge of the CloudTrail format and
-  have **not** been compared with real events (Phase 2, step A3). No detection rate, latency or accuracy has been measured — see [docs/results.md](docs/results.md).
+- **Real AWS: one verified run, no measurements.** The live path worked once in a sandbox account and real records parsed cleanly, but only
+  some rules were seen on real events (Phase 2 A3 is partial) and no detection rate or latency has been measured (A5 not done) — see
+  [docs/results.md](docs/results.md).
 - Detection covers 5 single-event rules and 3 chains; there is no baselining, multi-account support or ML.
 - Dedupe claims an event id before incidents are published; a crash between those two steps could lose that incident on retry (acceptable for a lab, noted for Phase 2).
 - The login rate limit is in-memory (per API process). Tokens are kept in `sessionStorage`.
 - The Postman collection runs through newman's official Docker image (pinned), so Docker is needed for `python tasks.py postman`.
-- The audit log is append-only but not yet tamper-evident; a hash-chain add-on is planned as a separate spec.
-- CI has not yet run on GitHub (no remote configured).
+- The audit hash chain detects tampering but cannot prevent or undo it; entries newer than the last anchor are protected only by the chain, and
+  the local anchor folder is not immutable (S3 Object Lock is the real control, built and moto-tested but not deployed).
 
 ## Operations
 

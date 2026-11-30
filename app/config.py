@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     corpus_bucket: str = ""  # aws mode: CloudTrail bucket used as the backtest corpus
     corpus_prefix: str = "AWSLogs/"
     backtest_timeout_seconds: float = 10.0
+    # Part 16: anchors of the audit chain head, kept outside the database
+    anchor_dir: str = "var/anchors"
+    anchor_bucket: str = ""  # aws mode: S3 bucket created with Object Lock enabled
+    anchor_prefix: str = "audit-anchors/"
+    anchor_retain_days: int = Field(default=1, ge=0, le=3650)
+    anchor_interval_seconds: int = Field(default=900, ge=10, le=86400)
 
     @property
     def app_dsn(self) -> str:

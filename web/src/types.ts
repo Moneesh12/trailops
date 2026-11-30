@@ -185,6 +185,24 @@ export interface AuditEntry {
   old_value: unknown;
   new_value: unknown;
   reason: string;
+  /** SHA-256 of this entry and the previous entry's hash (tamper-evident chain). */
+  entry_hash?: string;
+}
+
+export type IntegrityProblem = "hash_mismatch" | "broken_link" | "missing_entry" | "anchor_mismatch";
+
+/** Result of GET /audit/verify: the hash chain walked and compared with the anchors kept outside the DB. */
+export interface AuditIntegrity {
+  valid: boolean;
+  entries_checked: number;
+  head_seq: number | null;
+  head_hash: string | null;
+  anchors_checked: number;
+  first_bad_seq: number | null;
+  problem: IntegrityProblem | null;
+  detail: string | null;
+  warning: string | null;
+  checked_at: string;
 }
 
 // ---- detection rules as change-managed artifacts -------------------------------------------------

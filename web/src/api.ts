@@ -1,5 +1,6 @@
 import type {
   AuditEntry,
+  AuditIntegrity,
   Backtest,
   BacktestResponse,
   Change,
@@ -148,4 +149,5 @@ export const api = {
   rejectChange: (id: number, reason: string) =>
     request<Change>(`/changes/${id}/reject`, { method: "POST", body: { reason } }),
   listAudit: (q: { entity?: string; page?: number }) => request<Page<AuditEntry>>("/audit", { query: q }),
+  verifyAudit: () => request<AuditIntegrity>("/audit/verify"),
 };

@@ -69,6 +69,21 @@ fails; the outcome is recorded (`rule_publications`, audit `rules.publish_failed
 The corpus or the active rules changed after the backtest ran (for example another rule change was activated first). Open **Changes**, use
 **Re-run backtest** on the proposed change, review the new diff, and approve again. A change without any backtest cannot be approved.
 
+## "Audit integrity check failed" (Audit log screen / `tasks.py verify-audit`)
+
+**Meaning:** the audit log's hash chain no longer matches: an entry was edited, deleted or rewritten outside the application.
+The app role cannot do that, so it was someone with database owner/superuser access (or a restore from an old backup).
+Treat it as a **security incident**: the evidence trail itself is in question.
+
+1. Do not "fix" the chain. Note the result exactly: `first_bad_seq`, `problem`, `checked_at`. Entries before `first_bad_seq` are intact.
+2. `hash_mismatch` → that entry's content was changed. `missing_entry` → it was deleted (or the newest entries were cut, if an anchor
+   is beyond the end). `broken_link` → an entry before it was changed and re-hashed. `anchor_mismatch` → the chain was rewritten
+   after that anchor was taken.
+3. Find out who had owner access at that time (database logs, `pg_stat_activity` history, cloud audit logs); preserve them.
+4. Compare with the anchors (`var/anchors` locally; the anchor bucket in AWS, earliest object versions) and with backups to
+   reconstruct the original entries. Record everything in a problem record and a postmortem.
+5. If it was the local `tamper-demo`, run `python tasks.py tamper-demo --restore`.
+
 ## Quick checks
 
 | Symptom | Check |

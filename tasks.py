@@ -137,7 +137,7 @@ def cmd_up(_: argparse.Namespace) -> None:
         cmd_setup(argparse.Namespace())
     # Create the bind-mounted folders as the host user first; otherwise Docker (root) creates them on Linux
     # and the host-side replay cannot write into them.
-    for sub in ("spool", "spool/rejected", "rules", "corpus"):
+    for sub in ("spool", "spool/rejected", "rules", "corpus", "anchors"):
         folder = ROOT / "var" / sub
         folder.mkdir(parents=True, exist_ok=True)
         folder.chmod(0o777)
@@ -302,6 +302,23 @@ def cmd_postman(_: argparse.Namespace) -> None:
         tmp_env.unlink(missing_ok=True)
 
 
+def cmd_verify_audit(_: argparse.Namespace) -> None:
+    """Walk the audit hash chain and compare it with the anchors; exit code 1 if it was tampered with."""
+    sys.exit(run([py(), "-m", "app.audit_integrity", "verify"], env=app_env(), check=False))
+
+
+def cmd_anchor_audit(_: argparse.Namespace) -> None:
+    """Copy the audit chain head outside the database now (the `anchor` service does this every 15 min)."""
+    run([py(), "-m", "app.audit_integrity", "anchor"], env=app_env())
+
+
+def cmd_tamper_demo(args: argparse.Namespace) -> None:
+    """Local demo: tamper with one audit entry like a DB admin could (--rewrite: re-hash), or --restore."""
+    action = "restore" if args.restore else "rewrite" if args.rewrite else "edit"
+    extra = ["--seq", str(args.seq)] if args.seq else []
+    run([py(), "-m", "app.tamper_demo", action, *extra], env=app_env())
+
+
 def cmd_lint(_: argparse.Namespace) -> None:
     run([py(), "-m", "ruff", "check", "."])
     run([py(), "-m", "ruff", "format", "--check", "."])
@@ -350,6 +367,8 @@ def main() -> None:
         ("scan", cmd_scan),
         ("demo-local", cmd_demo_local),
         ("package-lambda", cmd_package_lambda),
+        ("verify-audit", cmd_verify_audit),
+        ("anchor-audit", cmd_anchor_audit),
     ]:
         sub.add_parser(name).set_defaults(func=fn)
     p_replay = sub.add_parser("replay")
@@ -363,6 +382,11 @@ def main() -> None:
     p_coverage = sub.add_parser("coverage")
     p_coverage.add_argument("--check", action="store_true")
     p_coverage.set_defaults(func=cmd_coverage)
+    p_tamper = sub.add_parser("tamper-demo")
+    p_tamper.add_argument("--rewrite", action="store_true", help="also recompute every later hash")
+    p_tamper.add_argument("--restore", action="store_true", help="undo the demo")
+    p_tamper.add_argument("--seq", type=int, help="audit entry to change (default: latest change approval)")
+    p_tamper.set_defaults(func=cmd_tamper_demo)
     p_test = sub.add_parser("test")
     p_test.add_argument("--integration", action="store_true")
     p_test.add_argument("--moto", action="store_true")

@@ -31,7 +31,7 @@ Untrusted input enters in two places: **CloudTrail records** (an attacker contro
 | --- | --- | --- | --- |
 | **S**poofing | Forged or stolen JWT | HS256 with a random ≥ 32-char secret (`app/main.py` refuses shorter), algorithm pinned so `alg=none` fails (`tests/unit/test_app_logic.py`), 30-min expiry, user re-checked in the DB on every request (`app/api/deps.py`) | No token revocation list; token lives in `sessionStorage`, so an XSS bug could steal it until it expires |
 | Spoofing | Password guessing | bcrypt hashes, constant-cost check for unknown users, login rate limit per client + username, every failure audited (`app/api/auth.py`, `app/api/security.py`) | Rate limit is in memory: per process and reset on restart |
-| **T**ampering | Editing or deleting audit entries | Trigger blocks `UPDATE`/`DELETE`/`TRUNCATE`; the app role has only `INSERT`/`SELECT` on `audit_log`; entries are written in the same transaction as the change (`app/migrations/001_init.sql`, `tests/integration/test_database.py`) | The database owner / a superuser can still disable the trigger; no hash chain yet (planned add-on, separate spec) |
+| **T**ampering | Editing or deleting audit entries | Trigger blocks `UPDATE`/`DELETE`/`TRUNCATE`; the app role has only `INSERT`/`SELECT` on `audit_log`; entries are written in the same transaction as the change (`app/migrations/001_init.sql`, `tests/integration/test_database.py`) | The database owner / a superuser can still disable the trigger and edit rows, but the hash chain makes that **detectable** (Part 16, below); it does not prevent it |
 | Tampering | Injecting fake incidents into the spool / queue | Every message is schema-validated, including optional fields and suggestion patterns; bad ones go to `rejected/` / DLQ (`detector/models.py::validate_message`, `app/consumer.py`) | Anyone who can write to the local spool folder (or, in AWS, send to the queue) can create plausible incidents; queue access must be IAM-restricted in Phase 2 |
 | Tampering | SQL injection | Parameterised SQL only; dynamic SQL is limited to fixed fragments (reviewed `noqa: S608` lines); injection attempts tested (`tests/integration/test_api.py`) | - |
 | **R**epudiation | "I didn't approve that" | Every status change, approval, execution and login (success and failure) is audited with actor and reason, gap-free sequence (`app/db/audit.py`) | Shared accounts would defeat this; seed users are for the lab only |
@@ -54,6 +54,17 @@ Untrusted input enters in two places: **CloudTrail records** (an attacker contro
 | Stored rule versions edited afterwards | DB trigger: version content immutable, DELETE blocked; app role cannot delete history | A database owner can disable triggers (same as the audit log) |
 | Published ruleset replaced in the store (S3 object overwritten) | The document carries a sha256 of its contents and is verified on load; invalid documents are ignored (last good / bundled rules kept); bucket versioning keeps history; only the app identity may write it (Phase 2 IAM) | The hash detects corruption, not a forger who writes a *valid* document: write access to the object is equivalent to editing rules; treat it as change-controlled |
 | Approved rules silently not reaching the detector | Publish outcome is recorded and retryable; the Rules screen compares approved vs published vs the ruleset hash in the detector's last incident and warns | Only detectable after the detector reports an incident |
+
+## Tamper-evident audit log (Part 16)
+
+| Threat | Mitigation | Residual risk |
+| --- | --- | --- |
+| An admin edits or deletes an audit entry directly in the database | Hash chain: verify reports the exact entry (`hash_mismatch`, `missing_entry`, `broken_link`) — `app/audit_chain.py`, ADR 0009 | Detection only: the original data is not restored |
+| An admin edits an entry and recomputes every later hash (a valid-looking new chain) | The head hash is anchored outside the database every 15 min; a rewrite no longer matches (`anchor_mismatch`) | Entries newer than the last anchor are protected only by the chain; the local anchor folder is not immutable (S3 Object Lock is the real control) |
+| Removing the newest entries (cutting the tail) | An anchor beyond the last remaining entry reports `missing_entry` | Not visible between anchors |
+| Two writers linking to the same parent (a fork) | Advisory lock serialises writers; `UNIQUE (prev_hash)` makes the database refuse a fork | - |
+| Anchoring a chain that was already tampered with | The anchor job verifies first and refuses | - |
+| Overwriting an S3 anchor | Object Lock retention + verification reads the earliest object version | GOVERNANCE mode can be bypassed with `s3:BypassGovernanceRetention`; COMPLIANCE mode for real deployments |
 
 ## Out of scope for Phase 1
 Multi-tenant isolation, SSO, TLS termination, secrets management beyond `.env`, backups, and hardening the host or Docker.

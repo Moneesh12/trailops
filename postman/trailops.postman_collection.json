@@ -1666,6 +1666,87 @@
           ]
         }
       }
+    },
+    {
+      "name": "Audit integrity without token -> 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 401', function () { pm.response.to.have.status(401); });",
+              "pm.test('error shape', function () { pm.expect(pm.response.json().error.code).to.eql('unauthorized'); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/audit/verify",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "audit",
+            "verify"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Audit integrity: hash chain is intact",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status is 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('chain is valid', function () { pm.expect(body.valid).to.eql(true); });",
+              "pm.test('every entry was checked', function () {",
+              "  pm.expect(body.entries_checked).to.be.above(0);",
+              "  pm.expect(body.entries_checked).to.eql(body.head_seq);",
+              "});",
+              "pm.test('head hash is SHA-256 hex', function () { pm.expect(body.head_hash).to.match(/^[0-9a-f]{64}$/); });",
+              "pm.test('no problem reported', function () { pm.expect(body.problem).to.eql(null); });"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{analyst_token}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/audit/verify",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "audit",
+            "verify"
+          ]
+        }
+      }
     }
   ],
   "variable": [

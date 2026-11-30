@@ -20,6 +20,11 @@
 - [ ] **Rules bucket** `trailops-rules` with **versioning enabled** and block public access, holding the single object `rules/active.json`
   (the published ruleset). The TrailOps app writes it; the detector Lambda reads it. Set `RULES_BUCKET` / `CORPUS_BUCKET` for the app and
   `TRAILOPS_RULES_BUCKET` for the Lambda. The backtest corpus is the CloudTrail bucket (`CORPUS_BUCKET`, prefix `AWSLogs/`).
+- [ ] *(Optional, Part 16)* **Audit anchor bucket** `trailops-audit-anchors-<ACCOUNT_ID>` created **with Object Lock enabled** (only
+  possible at creation; this also turns on versioning). Set `ANCHOR_BUCKET` (and `ANCHOR_RETAIN_DAYS`, default 1) for the app. Anchors
+  use GOVERNANCE retention so the lab can still be torn down; use COMPLIANCE mode only in a real deployment (nobody can delete those
+  objects before the date, not even root). App permissions: `s3:PutObject`, `s3:GetObject`, `s3:GetObjectVersion`,
+  `s3:ListBucketVersions` and `s3:PutObjectRetention` on that bucket. Not done in the lab run of 2026-11-30.
 - [ ] **Lab IAM user** `trailops-lab-user` with tag `trailops-lab=true`, one access key for testing, **no permissions** (so a leaked key is harmless). Add the user name to `remediation.allowed_users` in `trailops.yaml`.
 
 ## Least-privilege policies (templates)

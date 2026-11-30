@@ -44,6 +44,21 @@ services:
       postgres:
         condition: service_healthy
 
+  anchor:
+    # Part 16: copies the audit chain head outside the database every ANCHOR_INTERVAL_SECONDS.
+    build: .
+    command: ["python", "-m", "app.audit_integrity", "anchor", "--loop"]
+    env_file: .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      TRAILOPS_MODE: ${TRAILOPS_MODE:-local}
+    volumes:
+      - ./var:/srv/var
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   web:
     build: ./web
     ports:

@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import audit, auth, changes, incidents, problems, rules
 from app.api.errors import install_error_handlers
 from app.api.security import LoginRateLimiter, SecurityHeadersMiddleware
+from app.audit_anchors import AnchorStore
+from app.audit_integrity import default_anchor_store
 from app.config import Settings, get_settings, load_yaml_config
 from app.logging_utils import configure_logging
 from app.remediation import FakeRemediator
@@ -24,6 +26,7 @@ def create_app(
     limiter: LoginRateLimiter | None = None,
     sla_targets: SlaTargets | None = None,
     rule_services: RuleServices | None = None,
+    anchor_store: AnchorStore | None = None,
 ) -> FastAPI:
     """Build the app. ``dsn``/``remediator``/``limiter`` can be injected (tests, aws mode)."""
     settings = settings or get_settings()
@@ -42,6 +45,7 @@ def create_app(
     app.state.limiter = limiter or LoginRateLimiter()
     app.state.sla_targets = sla_targets or load_targets(load_yaml_config().get("sla"))
     app.state.rule_services = rule_services or default_rule_services(settings)
+    app.state.anchor_store = anchor_store or default_anchor_store(settings)
 
     app.add_middleware(SecurityHeadersMiddleware, docs_enabled=local)
     app.add_middleware(

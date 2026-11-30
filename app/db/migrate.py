@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import psycopg
@@ -13,6 +14,13 @@ from app.config import get_settings
 log = logging.getLogger("trailops.migrate")
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 APP_ROLE = "trailops_app"
+
+
+def _post_steps() -> dict[str, Callable[[psycopg.Connection], object]]:
+    """Python steps that run right after a migration file, inside the same transaction."""
+    from app.db.chain_migration import backfill_audit_chain
+
+    return {"006_audit_hash_chain.sql": backfill_audit_chain}
 
 
 def migrate(dsn: str, directory: Path = MIGRATIONS_DIR, app_role_password: str = "") -> list[str]:
@@ -34,6 +42,9 @@ def migrate(dsn: str, directory: Path = MIGRATIONS_DIR, app_role_password: str =
             script = path.read_text(encoding="utf-8")
             with conn.transaction():
                 conn.execute(script)  # type: ignore[arg-type]
+                post_step = _post_steps().get(path.name)
+                if post_step is not None:
+                    post_step(conn)
                 conn.execute("INSERT INTO schema_migrations (name) VALUES (%s)", (path.name,))
             log.info("applied %s", path.name)
             applied_now.append(path.name)

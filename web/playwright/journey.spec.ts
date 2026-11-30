@@ -72,4 +72,10 @@ test("replayed C1 incident -> analyst proposes -> manager approves -> executed -
   await expect(audit.getByRole("row").filter({ hasText: "change.proposed" })).toContainText("analyst1");
   await expect(audit.getByRole("row").filter({ hasText: "change.approved" })).toContainText("manager1");
   await expect(audit.getByRole("row").filter({ hasText: "change.executed" })).toContainText("system");
+
+  // 6. the hash-chained audit log verifies as intact (Part 16), including the entries just written
+  const integrity = page.getByRole("region", { name: "Audit integrity" });
+  await integrity.getByRole("button", { name: "Verify now" }).click();
+  await expect(integrity.locator(".badge")).toHaveText("Valid");
+  await expect(integrity).toContainText(/\d+ entries checked/);
 });

@@ -70,6 +70,20 @@ Backtests run the *pure* detector core with fresh in-memory stores, no sink, no 
 chain state or create incidents (tested). The corpus (`detector/corpus.py`) is read through the `EventSource` port (`var/corpus` locally; the
 CloudTrail bucket in AWS) and hashed by content, so renaming files does not change it.
 
+## Tamper-evident audit log (Part 16)
+
+```
+append_audit (advisory lock) ─► head = last entry ─► SELECT now(), %s::jsonb (values as PG returns them)
+   ─► entry_hash = SHA-256(canonical JSON incl. prev_hash = head.entry_hash) ─► INSERT (same transaction as the change)
+
+anchor service (every 15 min) ─► verify chain ─► AnchorStore.write({seq, head_hash})   var/anchors | S3 + Object Lock
+GET /api/audit/verify ─► walk chain in seq order + compare anchors ─► valid | first_bad_seq + problem
+```
+
+Each entry carries `prev_hash` and `entry_hash` (`app/audit_chain.py`). An edit breaks that entry's hash, a deletion leaves a gap in
+`seq`, and a full rewrite (re-hashing everything after an edit) no longer matches the anchors kept outside the database. `UNIQUE (prev_hash)`
+lets the database refuse forks. Migration 006 hashed the entries that existed before the chain. See ADR 0009 for the limits.
+
 ## Application
 
 - **PostgreSQL** with plain SQL migrations (`app/migrations/NNN_name.sql`, runner records `schema_migrations`). The app connects as role `trailops_app`

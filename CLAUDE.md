@@ -178,7 +178,7 @@ and records them in `schema_migrations`.
 - It runs in the **same transaction** as the change it records.
 - `seq` increases 1, 2, 3 with no gaps (lock the latest row `FOR UPDATE` before inserting).
 - The app's DB role has only `INSERT`, `SELECT` on `audit_log`; a trigger blocks `UPDATE`/`DELETE`.
-- A tamper-evident hash-chain add-on will be built later from a separate spec. Do not build it now.
+- The tamper-evident hash chain was added in Part 16 from its separate spec (see 8, Part 16 and ADR 0009).
 
 ### 4.4 API (FastAPI, prefix `/api`, JSON, JWT bearer auth except login and health)
 - `POST /auth/login` → JWT (30 min expiry, claims: sub, role). `GET /health`.
@@ -361,6 +361,18 @@ Tick each box in `docs/progress.md` when its exit check passes.
   change. Migration `005`. UI: Rules list, rule detail (YAML editor, Run backtest, diff, Submit as change), backtest
   results on Changes. *Exit:* tests at every layer; one Playwright journey; Postman requests.
 
+- [x] **Part 16 — Tamper-evident audit log** (from "Tamper-Evident Audit Log — Add-on Spec", 2026-11-29). Every audit
+  entry stores `prev_hash` and `entry_hash = SHA-256(canonical JSON of the entry incl. prev_hash)` (genesis = 64 zeros);
+  canonical JSON = sorted keys, no whitespace, UTF-8, UTC timestamps with microseconds, hashed over the values as PostgreSQL
+  returns them. `append_audit` keeps the advisory lock (ADR 0003; the app role has no UPDATE, so no `FOR UPDATE`);
+  `UNIQUE (prev_hash)` refuses forks. Migration `006` backfills existing rows in the same transaction and records
+  `audit.chain_initialised`. `GET /api/audit/verify` (any signed-in user) reports `valid` or the first bad entry with
+  `hash_mismatch` / `broken_link` / `missing_entry` / `anchor_mismatch`. Anchors of the head hash are kept outside the
+  database through an `AnchorStore` port (`var/anchors`; S3 with Object Lock, earliest version wins) by an `anchor` service
+  every 15 min; a tampered chain is never anchored. UI: Audit integrity panel. Tasks: `verify-audit`, `anchor-audit`,
+  `tamper-demo` (`--rewrite`, `--restore`, local only). *Exit:* tests at every layer, including tamper / delete / rewrite /
+  truncate, 20 concurrent writers, JSONB round trip and the backfill.
+
 If time runs short, cut in this order: Problems screen polish → C3 → Postman → Vitest breadth.
 Never cut: dedupe, out-of-order chains, four-eyes, audit-in-transaction, remediation allow-list, E2E.
 
@@ -380,7 +392,7 @@ Never cut: dedupe, out-of-order chains, four-eyes, audit-in-transaction, remedia
 
 ## 9. Non-goals
 AI/ML features, Terraform/IaC, Cognito, CloudFront, Kubernetes, first-seen baselines, multi-account,
-dashboards beyond the six screens, email templates, the hash-chain add-on (later, separate spec).
+dashboards beyond the six screens, email templates.
 
 ## 10. Definition of done (Phase 1)
 - `tasks.py demo-local` runs the full journey from a clean clone on Windows + Docker Desktop.

@@ -58,3 +58,12 @@ does (deactivate an access key, link to a problem). The guidance is generic and 
 - Corpus files are content-addressed in `var/corpus` (fixtures copied at seed time, every replayed file archived) instead of mounting `tests/` into the API container.
 - `var/rules/active.json` is shared by every local stack that mounts `./var` (`tasks.py screenshots` sets it aside while it runs). If a database is reset,
   a stale file can remain: the Rules screen reports it as a mismatch once the detector reports an incident.
+
+## Part 16: tamper-evident audit log
+- Locking stays a transaction advisory lock (ADR 0003) instead of the spec's `SELECT ... FOR UPDATE` on the head row: the app role has
+  only INSERT/SELECT on `audit_log` and `FOR UPDATE` needs UPDATE. `UNIQUE (prev_hash)` is an extra guard against forks.
+- The hash covers the values as PostgreSQL returns them (`SELECT now(), %s::jsonb` before the insert), not the Python inputs.
+- Verifying is read-only and not audited (it would grow the log on every click); writing an anchor is logged, not audited (an audit
+  entry would move the head and need another anchor).
+- Anchors use S3 Object Lock in GOVERNANCE mode so a lab account can be torn down; COMPLIANCE mode is the production choice.
+- No new dependencies (hashlib and json from the standard library).

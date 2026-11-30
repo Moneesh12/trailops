@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 
+import AuditIntegrityPanel from "../AuditIntegrityPanel";
 import { api } from "../api";
 import { ErrorBanner, Loading, Pager, formatTime } from "../components";
 import { useLoad } from "../hooks";
@@ -24,6 +25,7 @@ export default function AuditPage() {
   return (
     <section>
       <h1>Audit log</h1>
+      <AuditIntegrityPanel />
       <form className="filters" onSubmit={applyFilter} aria-label="Audit filter">
         <label>
           Entity
@@ -49,12 +51,13 @@ export default function AuditPage() {
                 <th>Entity</th>
                 <th>Change</th>
                 <th>Reason</th>
+                <th>Hash</th>
               </tr>
             </thead>
             <tbody>
               {data.items.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="muted">
+                  <td colSpan={8} className="muted">
                     No audit entries.
                   </td>
                 </tr>
@@ -72,6 +75,9 @@ export default function AuditPage() {
                     {compact(a.new_value)}
                   </td>
                   <td>{a.reason}</td>
+                  <td className="mono small" title={a.entry_hash}>
+                    {a.entry_hash ? a.entry_hash.slice(0, 10) : ""}
+                  </td>
                 </tr>
               ))}
             </tbody>

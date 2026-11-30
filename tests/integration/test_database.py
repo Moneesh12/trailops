@@ -26,6 +26,7 @@ def test_migrations_apply_and_are_idempotent(db):
         "003_suggested_changes.sql",
         "004_incident_timings.sql",
         "005_rule_versions.sql",
+        "006_audit_hash_chain.sql",
     ]
     assert {
         "users", "problems", "incidents", "incident_events", "incident_notes", "changes", "audit_log",
