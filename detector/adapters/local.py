@@ -143,3 +143,15 @@ class LocalFileRuleStore:
         tmp.write_text(json.dumps(doc, indent=2, sort_keys=True), encoding="utf-8")
         os.replace(tmp, self.path)
         return str(doc.get("hash", ""))
+
+
+class DirectoriesSource:
+    """Several folders (and/or files) read as one ``EventSource``; missing paths are skipped."""
+
+    def __init__(self, paths: list[Path]) -> None:
+        self.paths = [Path(p) for p in paths]
+
+    def read_logs(self) -> Iterator[tuple[str, bytes]]:
+        for path in self.paths:
+            if path.exists():
+                yield from LocalFileSource(path).read_logs()

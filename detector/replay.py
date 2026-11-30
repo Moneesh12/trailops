@@ -8,20 +8,25 @@ from pathlib import Path
 
 from app.config import ROOT, load_yaml_config
 from detector.adapters.local import LocalFileSource
-from detector.factory import build_local_detector, local_rule_store
+from detector.corpus import archive_blob
+from detector.factory import CORPUS_DIR, build_local_detector, local_rule_store
 from detector.parser import ParseStats, parse_bytes
 from detector.ports import RuleStore
 
 log = logging.getLogger("trailops.replay")
 
 
-def replay(path: Path, spool_dir: Path, rule_store: RuleStore | None = None) -> dict:
+def replay(
+    path: Path, spool_dir: Path, rule_store: RuleStore | None = None, archive_dir: Path | None = None
+) -> dict:
     """Replay a file or folder; returns a summary dict. ``rule_store=None`` uses the bundled rules."""
     detector = build_local_detector(spool_dir, rule_store)
     pstats = ParseStats()
     events = []
-    for _name, blob in LocalFileSource(path).read_logs():
+    for name, blob in LocalFileSource(path).read_logs():
         events.extend(parse_bytes(blob, pstats))
+        if archive_dir is not None:
+            archive_blob(blob, name, archive_dir)  # keep the raw file: it becomes backtest corpus
     messages = detector.process_events(events)
     return {
         "records": pstats.total,
@@ -43,7 +48,7 @@ def main() -> None:
     target = Path(args.file)
     if not target.is_absolute():
         target = ROOT / target
-    summary = replay(target, spool, local_rule_store(ROOT))
+    summary = replay(target, spool, local_rule_store(ROOT), ROOT / CORPUS_DIR)
     print(f"records={summary['records']} parsed={summary['parsed']} skipped={summary['skipped']}")
     print(f"incidents published: {len(summary['incidents'])} {summary['incidents']}")
 

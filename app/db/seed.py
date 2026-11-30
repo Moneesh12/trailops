@@ -7,9 +7,11 @@ import logging
 import bcrypt
 import psycopg
 
-from app.config import Settings, get_settings
+from app.config import ROOT, Settings, get_settings
 from app.db.audit import append_audit
 from app.db.conn import connect
+from detector.corpus import seed_corpus_from
+from detector.factory import CORPUS_DIR
 
 log = logging.getLogger("trailops.seed")
 
@@ -50,10 +52,19 @@ def seed(settings: Settings) -> list[str]:
         return seed_users(conn, users)
 
 
+def seed_backtest_corpus() -> int:
+    """Copy the test fixtures into ``var/corpus`` (the backtest corpus; mounted into the API container)."""
+    fixtures = ROOT / "tests" / "fixtures"
+    if not fixtures.is_dir():  # e.g. a container without the tests folder: nothing to copy
+        return 0
+    return seed_corpus_from(fixtures, ROOT / CORPUS_DIR)
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     created = seed(get_settings())
     print(f"Seeded users: {', '.join(created) or 'none (already present)'}")
+    print(f"Backtest corpus: {seed_backtest_corpus()} new file(s) copied to {CORPUS_DIR}")
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ from detector.ports import RuleStore
 from detector.rulesets import RuleProvider, Ruleset
 
 LOCAL_RULES_FILE = Path("var") / "rules" / "active.json"
+CORPUS_DIR = Path("var") / "corpus"
 
 
 def local_rule_store(root: Path) -> LocalFileRuleStore:
